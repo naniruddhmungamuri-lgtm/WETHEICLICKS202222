@@ -75,7 +75,12 @@ export function App() {
 
     // 2. Subscribe to Reels Collection
     const unsubscribeReels = subscribeToCollection<Reel>('reels', (items) => {
-      const uniqueReels = Array.from(new Map(items.map((r) => [r.id, r])).values());
+      const uniqueReels = Array.from(new Map(items.map((r) => [r.id, r])).values()).sort((a, b) => {
+        if (Boolean(a.isPinned) !== Boolean(b.isPinned)) {
+          return a.isPinned ? -1 : 1;
+        }
+        return String(b.id).localeCompare(String(a.id));
+      });
       setReels(uniqueReels);
     });
 
@@ -283,9 +288,9 @@ export function App() {
       title: reelData.title || 'Cinematic Video Reel',
       category: reelData.category || 'Reels & Instagram',
       coverImage: reelData.coverImage || '',
-      audioUrl: reelData.audioUrl || 'https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3',
-      videoUrl: reelData.videoUrl || '',
-      views: reelData.views || '12.8K',
+      audioUrl: reelData.audioUrl ? reelData.audioUrl.trim() : '',
+      videoUrl: reelData.videoUrl ? reelData.videoUrl.trim() : '',
+      views: reelData.views || '0',
       duration: reelData.duration || '0:30',
       date: new Date().toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }),
       tags: reelData.tags && reelData.tags.length > 0 ? reelData.tags : ['ICLICKS', 'ShotOniPhone', '4KCinema'],

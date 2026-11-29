@@ -1,4 +1,5 @@
 import express from 'express';
+import fs from 'node:fs';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { initialBookings, initialFormConfig, initialPackages, initialReels, initialSlots, initialSocials, initialTeamMembers } from './src/data/initialData';
@@ -11,6 +12,10 @@ async function startServer() {
 
   app.use(express.json({ limit: '50mb' }));
   app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+
+  const uploadsReelsDir = path.join(process.cwd(), 'public', 'uploads', 'reels');
+  fs.mkdirSync(uploadsReelsDir, { recursive: true });
+  app.use('/uploads', express.static(path.join(process.cwd(), 'public', 'uploads')));
 
   // Persistent in-memory data state (simulated DB store)
   let currentFormConfig: FormConfig = { ...initialFormConfig };
@@ -563,6 +568,69 @@ async function startServer() {
   });
 
   // REELS & MP3 AUDIO API
+  const ALLOWED_MEDIA_EXTENSIONS = new Set([
+    '.mp4',
+    '.webm',
+    '.mov',
+    '.m4v',
+    '.mp3',
+    '.wav',
+    '.aac',
+    '.m4a',
+    '.ogg',
+  ]);
+
+  app.post(
+    '/api/uploads/reel-media',
+    express.raw({ type: '*/*', limit: '150mb' }),
+    async (req, res) => {
+      try {
+        const rawBody = req.body;
+        if (!Buffer.isBuffer(rawBody) || rawBody.length === 0) {
+          res.status(400).json({ error: 'Empty media file payload' });
+          return;
+        }
+
+        const headerName = String(req.headers['x-file-name'] || 'reel-media.mp4');
+        const parsedExt = path.extname(headerName).toLowerCase();
+        const contentType = String(req.headers['content-type'] || '').toLowerCase();
+
+        let ext = ALLOWED_MEDIA_EXTENSIONS.has(parsedExt) ? parsedExt : '';
+        if (!ext) {
+          if (contentType.includes('webm')) ext = '.webm';
+          else if (contentType.includes('quicktime')) ext = '.mov';
+          else if (contentType.includes('mpeg') || contentType.includes('mp3')) ext = '.mp3';
+          else if (contentType.includes('wav')) ext = '.wav';
+          else if (contentType.includes('ogg')) ext = '.ogg';
+          else if (contentType.includes('mp4')) ext = '.mp4';
+        }
+
+        if (!ext || !ALLOWED_MEDIA_EXTENSIONS.has(ext)) {
+          res.status(400).json({ error: 'Unsupported media format. Please upload MP4, WebM, MOV, MP3, WAV, or AAC.' });
+          return;
+        }
+
+        const baseName = path
+          .basename(headerName, parsedExt)
+          .replace(/[^a-zA-Z0-9_-]/g, '-')
+          .replace(/-+/g, '-')
+          .replace(/^-|-$/g, '')
+          .slice(0, 50) || 'reel';
+
+        const safeFileName = `${Date.now()}-${baseName}${ext}`;
+        await fs.promises.mkdir(uploadsReelsDir, { recursive: true });
+        await fs.promises.writeFile(path.join(uploadsReelsDir, safeFileName), rawBody);
+
+        const publicUrl = `/uploads/reels/${safeFileName}`;
+        console.log(`[Media Upload] Saved reel media: ${publicUrl} (${rawBody.length} bytes)`);
+        res.json({ success: true, url: publicUrl, filename: safeFileName, size: rawBody.length });
+      } catch (err) {
+        console.error('[Media Upload] Failed to store file:', err);
+        res.status(500).json({ error: 'Failed to store uploaded media file on server' });
+      }
+    }
+  );
+
   app.get('/api/reels', (_req, res) => {
     res.json(reelsList);
   });

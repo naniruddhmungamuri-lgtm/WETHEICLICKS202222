@@ -90,7 +90,14 @@
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
         "title": { "type": "string", "maxLength": 150 },
-        "category": { "type": "string", "maxLength": 80 }
+        "category": { "type": "string", "maxLength": 80 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "videoUrl": { "type": "string", "maxLength": 1000 },
+        "audioUrl": { "type": "string", "maxLength": 1000 },
+        "views": { "type": "string", "maxLength": 40 },
+        "duration": { "type": "string", "maxLength": 30 },
+        "date": { "type": "string", "maxLength": 40 },
+        "isPinned": { "type": "boolean" }
       },
       "required": ["id", "title"]
     },

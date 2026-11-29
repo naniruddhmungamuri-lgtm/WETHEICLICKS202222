@@ -181,11 +181,7 @@ function sanitizeFirestorePayload(data: unknown): unknown {
     if (typeof val === 'string') {
       // If a base64 string or data URL is extremely large (>250KB), sanitize it to avoid exceeding 1MB doc limit
       if (val.length > 250000 && (val.startsWith('data:') || val.startsWith('blob:'))) {
-        if (key.toLowerCase().includes('audio')) {
-          val = 'https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3';
-        } else {
-          val = '';
-        }
+        val = '';
       }
     } else if (typeof val === 'object' && val !== null) {
       val = sanitizeFirestorePayload(val);

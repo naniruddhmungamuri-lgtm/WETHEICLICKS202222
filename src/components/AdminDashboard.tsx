@@ -267,38 +267,88 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [reelCategory, setReelCategory] = useState('Cinematic Wedding');
   const [reelAudioUrl, setReelAudioUrl] = useState('');
   const [reelVideoUrl, setReelVideoUrl] = useState('');
-  const [reelTags, setReelTags] = useState('Royal, Cinema, Shot on iPhone');
+  const [reelDuration, setReelDuration] = useState('0:30');
+  const [reelTags, setReelTags] = useState('Wedding Film, Cinema, Shot on iPhone');
   const [reelIsPinned, setReelIsPinned] = useState(false);
   const [uploadingReel, setUploadingReel] = useState(false);
+  const [uploadingVideoFile, setUploadingVideoFile] = useState(false);
+  const [uploadingAudioFile, setUploadingAudioFile] = useState(false);
   const [audioFileName, setAudioFileName] = useState('');
   const [videoFileName, setVideoFileName] = useState('');
   const [reelSuccessMsg, setReelSuccessMsg] = useState('');
+  const [reelErrorMsg, setReelErrorMsg] = useState('');
+
+  const uploadMediaFileToServer = async (file: File): Promise<string> => {
+    const res = await fetch('/api/uploads/reel-media', {
+      method: 'POST',
+      headers: {
+        'Content-Type': file.type || 'application/octet-stream',
+        'X-File-Name': encodeURIComponent(file.name),
+      },
+      body: file,
+    });
+    const data = await res.json();
+    if (!res.ok || !data?.success || !data?.url) {
+      throw new Error(data?.error || 'Upload failed');
+    }
+    return data.url as string;
+  };
 
   // Direct Audio File Upload Handler (MP3 / WAV / AAC)
-  const handleAudioFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAudioFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      setAudioFileName(file.name);
-      try {
-        const url = URL.createObjectURL(file);
-        setReelAudioUrl(url);
-      } catch (err) {
-        setReelAudioUrl('https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3');
-      }
+    if (!file) return;
+    setReelErrorMsg('');
+    setAudioFileName(file.name);
+    setUploadingAudioFile(true);
+    try {
+      const uploadedUrl = await uploadMediaFileToServer(file);
+      setReelAudioUrl(uploadedUrl);
+    } catch (err) {
+      setAudioFileName('');
+      setReelAudioUrl('');
+      setReelErrorMsg(err instanceof Error ? err.message : 'Unable to upload audio file.');
+    } finally {
+      setUploadingAudioFile(false);
     }
   };
 
   // Direct Video File Upload Handler (MP4 / WebM / MOV)
-  const handleVideoFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleVideoFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      setVideoFileName(file.name);
-      try {
-        const url = URL.createObjectURL(file);
-        setReelVideoUrl(url);
-      } catch (err) {
-        setReelVideoUrl('');
-      }
+    if (!file) return;
+    setReelErrorMsg('');
+    setVideoFileName(file.name);
+    setUploadingVideoFile(true);
+
+    // Detect real duration from selected video file metadata
+    try {
+      const tempObjUrl = URL.createObjectURL(file);
+      const probe = document.createElement('video');
+      probe.preload = 'metadata';
+      probe.src = tempObjUrl;
+      probe.onloadedmetadata = () => {
+        if (Number.isFinite(probe.duration) && probe.duration > 0) {
+          const mins = Math.floor(probe.duration / 60);
+          const secs = Math.floor(probe.duration % 60);
+          setReelDuration(`${mins}:${secs.toString().padStart(2, '0')}`);
+        }
+        URL.revokeObjectURL(tempObjUrl);
+      };
+      probe.onerror = () => URL.revokeObjectURL(tempObjUrl);
+    } catch {
+      // Ignore metadata probe errors
+    }
+
+    try {
+      const uploadedUrl = await uploadMediaFileToServer(file);
+      setReelVideoUrl(uploadedUrl);
+    } catch (err) {
+      setVideoFileName('');
+      setReelVideoUrl('');
+      setReelErrorMsg(err instanceof Error ? err.message : 'Unable to upload video file.');
+    } finally {
+      setUploadingVideoFile(false);
     }
   };
 
@@ -672,42 +722,49 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Upload Video Reel
   const handleCreateReel = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reelTitle || uploadingReel) return;
+    if (!reelTitle.trim() || uploadingReel || uploadingVideoFile || uploadingAudioFile) return;
+
+    setReelSuccessMsg('');
+    setReelErrorMsg('');
+
+    const finalVideoUrl = reelVideoUrl.trim();
+    const finalAudioUrl = reelAudioUrl.trim();
+
+    if (!finalVideoUrl && !finalAudioUrl) {
+      setReelErrorMsg('Please upload a video/audio file or paste a valid video URL before publishing.');
+      return;
+    }
+
+    if (finalVideoUrl.startsWith('blob:') || finalAudioUrl.startsWith('blob:')) {
+      setReelErrorMsg('Media file is still processing or failed to upload. Please re-select the file.');
+      return;
+    }
 
     setUploadingReel(true);
-    setReelSuccessMsg('');
-
-    let finalVideoUrl = reelVideoUrl || '';
-    if (finalVideoUrl.startsWith('blob:') || finalVideoUrl.startsWith('data:') || finalVideoUrl.length > 200000) {
-      finalVideoUrl = '';
-    }
-
-    const defaultAudio = 'https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3';
-    let finalAudioUrl = reelAudioUrl || '';
-    if (finalAudioUrl.startsWith('blob:') || finalAudioUrl.startsWith('data:') || finalAudioUrl.length > 200000) {
-      finalAudioUrl = defaultAudio;
-    }
 
     const success = await onAddReel({
-      title: reelTitle,
-      category: reelCategory || 'Cinematic Showcase',
+      title: reelTitle.trim(),
+      category: reelCategory.trim() || 'Cinematic Showcase',
       coverImage: '',
-      audioUrl: finalAudioUrl || 'https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3',
+      audioUrl: finalAudioUrl,
       videoUrl: finalVideoUrl,
-      tags: reelTags ? reelTags.split(',').map((t) => t.trim()) : ['ICLICKS', 'ShotOniPhone', '4KCinema'],
+      tags: reelTags ? reelTags.split(',').map((t) => t.trim()).filter(Boolean) : ['ICLICKS', 'ShotOniPhone', '4KCinema'],
       isPinned: reelIsPinned,
-      views: '14.2K',
-      duration: '0:30',
+      views: '0',
+      duration: reelDuration || '0:30',
     });
 
     if (success) {
-      setReelSuccessMsg(`✨ Video Reel "${reelTitle}" published successfully and live across the website!`);
+      setReelSuccessMsg(`Video Reel "${reelTitle.trim()}" published and synced live.`);
       setReelTitle('');
       setReelAudioUrl('');
       setReelVideoUrl('');
+      setReelDuration('0:30');
       setAudioFileName('');
       setVideoFileName('');
       setReelIsPinned(false);
+    } else {
+      setReelErrorMsg('Failed to save reel to Firestore. Please try again.');
     }
     setUploadingReel(false);
   };
@@ -1999,7 +2056,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               {reelSuccessMsg && (
                 <div className="mb-6 p-4 bg-emerald-950/80 border border-emerald-500/50 text-emerald-300 text-xs font-mono rounded-xl animate-fade-in flex items-center justify-between">
                   <span>{reelSuccessMsg}</span>
-                  <button onClick={() => setReelSuccessMsg('')} className="text-emerald-400 hover:text-white font-bold ml-2">✕</button>
+                  <button type="button" onClick={() => setReelSuccessMsg('')} className="text-emerald-400 hover:text-white font-bold ml-2">✕</button>
+                </div>
+              )}
+
+              {reelErrorMsg && (
+                <div className="mb-6 p-4 bg-red-950/80 border border-red-500/50 text-red-200 text-xs font-mono rounded-xl animate-fade-in flex items-center justify-between">
+                  <span>{reelErrorMsg}</span>
+                  <button type="button" onClick={() => setReelErrorMsg('')} className="text-red-300 hover:text-white font-bold ml-2">✕</button>
                 </div>
               )}
 
@@ -2042,7 +2106,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <label className="cursor-pointer block w-full bg-neutral-950 hover:bg-[#00cbfe]/10 border border-dashed border-[#00cbfe]/40 hover:border-[#00cbfe] rounded-xl p-3 text-center transition-all">
                         <Upload size={18} className="mx-auto text-[#00cbfe] mb-1" />
                         <span className="text-[11px] font-bold text-neutral-200 block">
-                          {videoFileName ? videoFileName : 'Browse MP4 Video File'}
+                          {uploadingVideoFile
+                            ? 'Uploading video to server...'
+                            : videoFileName
+                            ? `Uploaded: ${videoFileName}`
+                            : 'Browse MP4 Video File'}
                         </span>
                         <input
                           type="file"
@@ -2057,7 +2125,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <span className="text-[9px] text-neutral-500 block uppercase mb-1">Or Paste Direct MP4 / Video URL:</span>
                       <input
                         type="text"
-                        placeholder="https://.../video.mp4"
+                        placeholder="https://.../video.mp4 or YouTube/Instagram link"
                         value={reelVideoUrl}
                         onChange={(e) => setReelVideoUrl(e.target.value)}
                         className="w-full bg-neutral-950 border border-neutral-800 text-[10px] rounded-lg px-2.5 py-1.5 text-white outline-none focus:border-[#00cbfe]"
@@ -2076,7 +2144,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <label className="cursor-pointer block w-full bg-neutral-950 hover:bg-[#00cbfe]/10 border border-dashed border-neutral-700 hover:border-[#00cbfe] rounded-xl p-3 text-center transition-all">
                         <Upload size={18} className="mx-auto text-neutral-400 mb-1" />
                         <span className="text-[11px] font-bold text-neutral-200 block">
-                          {audioFileName ? audioFileName : 'Browse MP3 Audio File'}
+                          {uploadingAudioFile
+                            ? 'Uploading audio to server...'
+                            : audioFileName
+                            ? `Uploaded: ${audioFileName}`
+                            : 'Browse MP3 Audio File'}
                         </span>
                         <input
                           type="file"
@@ -2139,10 +2211,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                 <button
                   type="submit"
-                  disabled={uploadingReel}
-                  className="px-6 py-3 bg-[#00cbfe] hover:bg-sky-400 text-black font-['Sora'] font-bold text-xs uppercase tracking-widest rounded-xl transition-all shadow-[0_0_20px_rgba(0,203,254,0.3)] flex items-center gap-2"
+                  disabled={uploadingReel || uploadingVideoFile || uploadingAudioFile}
+                  className="px-6 py-3 bg-[#00cbfe] hover:bg-sky-400 disabled:opacity-60 text-black font-['Sora'] font-bold text-xs uppercase tracking-widest rounded-xl transition-all shadow-[0_0_20px_rgba(0,203,254,0.3)] flex items-center gap-2"
                 >
-                  <Upload size={14} /> {uploadingReel ? 'UPLOADING VIDEO...' : 'PUBLISH VIDEO REEL'}
+                  <Upload size={14} />{' '}
+                  {uploadingVideoFile || uploadingAudioFile
+                    ? 'UPLOADING MEDIA...'
+                    : uploadingReel
+                    ? 'PUBLISHING REEL...'
+                    : 'PUBLISH VIDEO REEL'}
                 </button>
               </form>
             </div>
@@ -2163,11 +2240,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <div key={reel.id} className="bg-[#121212] border border-neutral-800 rounded-2xl overflow-hidden p-4 flex flex-col justify-between group">
                       <div>
                         <div className="relative aspect-[9/16] bg-neutral-950 rounded-xl overflow-hidden mb-3 border border-neutral-800">
-                          <div className="w-full h-full flex flex-col items-center justify-center p-4 bg-gradient-to-br from-[#0e1a20] via-[#101010] to-[#050505]">
-                            <Film className="w-8 h-8 text-[#00cbfe] mb-1" />
-                            <span className="text-[10px] text-neutral-400 font-mono">Cinema Reel</span>
-                          </div>
-                          <div className="absolute top-2 left-2 flex flex-col gap-1 items-start z-10">
+                          {reel.videoUrl && !/youtube\.com|youtu\.be|vimeo\.com|instagram\.com/i.test(reel.videoUrl) ? (
+                            <video
+                              src={reel.videoUrl}
+                              muted
+                              playsInline
+                              controls
+                              preload="metadata"
+                              className="w-full h-full object-cover bg-black"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex flex-col items-center justify-center p-4 bg-gradient-to-br from-[#0e1a20] via-[#101010] to-[#050505]">
+                              <Film className="w-8 h-8 text-[#00cbfe] mb-1" />
+                              <span className="text-[10px] text-neutral-400 font-mono text-center">
+                                {reel.videoUrl ? 'External Reel Link' : 'Audio Reel'}
+                              </span>
+                            </div>
+                          )}
+                          <div className="absolute top-2 left-2 flex flex-col gap-1 items-start z-10 pointer-events-none">
                             <span className="bg-black/80 backdrop-blur-md px-2 py-0.5 rounded text-[9px] font-mono text-[#00cbfe]">
                               {reel.category}
                             </span>
