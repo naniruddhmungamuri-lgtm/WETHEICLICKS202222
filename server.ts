@@ -252,21 +252,24 @@ async function startServer() {
 
   // SEO SITEMAP & ROBOTS ROUTES
   const resolveBaseUrl = (req: express.Request): string => {
-    if (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL') {
-      return process.env.APP_URL.replace(/\/+$/, '');
+    const hostHeader = req.headers['x-forwarded-host'] || req.get('host');
+    const host = (Array.isArray(hostHeader) ? hostHeader[0] : hostHeader || '').split(',')[0].trim();
+    if (host && !host.startsWith('localhost') && !host.startsWith('127.0.0.1')) {
+      const protoHeader = req.headers['x-forwarded-proto'];
+      const proto = (Array.isArray(protoHeader) ? protoHeader[0] : (protoHeader || req.protocol || 'https')).split(',')[0].trim();
+      return `${proto}://${host}`;
     }
-    const protoHeader = req.headers['x-forwarded-proto'];
-    const proto = Array.isArray(protoHeader) ? protoHeader[0] : (protoHeader || req.protocol || 'https');
-    const hostHeader = req.headers['x-forwarded-host'];
-    const host = Array.isArray(hostHeader) ? hostHeader[0] : (hostHeader || req.get('host') || 'localhost:3000');
-    return `${proto.split(',')[0].trim()}://${host}`;
+    if (process.env.PUBLIC_SITE_URL) {
+      return process.env.PUBLIC_SITE_URL.replace(/\/+$/, '');
+    }
+    return 'https://www.wetheiclicks.com';
   };
 
-  app.get('/sitemap.xml', (req, res) => {
+  app.get(['/sitemap.xml', '/SITEMAP.XML'], (req, res) => {
     res.type('application/xml; charset=utf-8').send(generateSitemapXml(resolveBaseUrl(req)));
   });
 
-  app.get('/sitemap.js', (req, res) => {
+  app.get(['/sitemap.js', '/SITEMAP.JS'], (req, res) => {
     res.type('application/javascript; charset=utf-8').send(generateSitemapScriptPayload(resolveBaseUrl(req)));
   });
 

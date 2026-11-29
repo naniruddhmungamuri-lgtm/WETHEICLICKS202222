@@ -2,9 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const DEFAULT_SITE_URL =
-  (typeof process !== 'undefined' && process.env?.APP_URL && process.env.APP_URL !== 'MY_APP_URL'
-    ? process.env.APP_URL
-    : 'https://iclicks.studio'
+  (typeof process !== 'undefined' && process.env?.PUBLIC_SITE_URL
+    ? process.env.PUBLIC_SITE_URL
+    : 'https://www.wetheiclicks.com'
   ).replace(/\/+$/, '');
 
 /**
@@ -164,15 +164,18 @@ export function writeSitemapFiles(baseUrl = DEFAULT_SITE_URL) {
   }
 
   const xml = generateSitemapXml(baseUrl);
+  const scriptPayload = generateSitemapScriptPayload(baseUrl);
   const robots = generateRobotsTxt(baseUrl);
 
   fs.writeFileSync(path.join(rootDir, 'sitemap.xml'), xml, 'utf8');
   fs.writeFileSync(path.join(publicDir, 'sitemap.xml'), xml, 'utf8');
+  fs.writeFileSync(path.join(publicDir, 'sitemap.js'), scriptPayload, 'utf8');
   fs.writeFileSync(path.join(publicDir, 'robots.txt'), robots, 'utf8');
 
   return {
     rootSitemapPath: path.join(rootDir, 'sitemap.xml'),
     publicSitemapPath: path.join(publicDir, 'sitemap.xml'),
+    publicSitemapJsPath: path.join(publicDir, 'sitemap.js'),
     robotsPath: path.join(publicDir, 'robots.txt'),
     routeCount: SITEMAP_ROUTES.length,
   };

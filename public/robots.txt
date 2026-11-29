@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://ais-dev-wtqerbicdhkd3n5wzmntue-879042002434.asia-southeast1.run.app/sitemap.xml
+Sitemap: https://www.wetheiclicks.com/sitemap.xml
