@@ -1,0 +1,210 @@
+{
+  "entities": {
+    "ClientReview": {
+      "title": "ClientReview",
+      "description": "Verified client testimonial displayed on the studio website and managed from Studio Management.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "clientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "eventType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "city": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "eventDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Star rating from 1 to 5"
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1200
+        },
+        "packageOrService": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "featured": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 60
+        }
+      },
+      "required": [
+        "id",
+        "clientName",
+        "eventType",
+        "city",
+        "rating",
+        "quote",
+        "isPublished",
+        "createdAt"
+      ]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Client shoot inquiry and slot assignment record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "contactNumber": { "type": "string", "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 120 },
+        "eventType": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 60 },
+        "eventDate": { "type": "string", "maxLength": 40 },
+        "location": { "type": "string", "maxLength": 300 },
+        "preferredCallTime": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "maxLength": 60 }
+      },
+      "required": ["id", "fullName", "contactNumber", "status", "createdAt"]
+    },
+    "Reel": {
+      "title": "Reel",
+      "description": "Short-form film or reel item.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "title": { "type": "string", "maxLength": 150 },
+        "category": { "type": "string", "maxLength": 80 }
+      },
+      "required": ["id", "title"]
+    },
+    "Package": {
+      "title": "Package",
+      "description": "Photography and film coverage package.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 40 },
+        "basePrice": { "type": "number" },
+        "description": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "maxLength": 30 }
+      },
+      "required": ["id", "name", "category", "basePrice", "status"]
+    },
+    "FormConfig": {
+      "title": "FormConfig",
+      "description": "Booking form layout and branding typography settings.",
+      "type": "object",
+      "properties": {
+        "primaryColor": { "type": "string", "maxLength": 30 },
+        "themeStyle": { "type": "string", "maxLength": 40 },
+        "fontFamily": { "type": "string", "maxLength": 80 }
+      },
+      "required": ["primaryColor", "themeStyle"]
+    },
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Studio photographer or filmmaker profile and crew credentials.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["id", "name", "role"]
+    },
+    "SlotAssignment": {
+      "title": "SlotAssignment",
+      "description": "Dispatched shoot slot assigned to a crew member.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "teamMemberId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "bookingId", "teamMemberId", "status"]
+    },
+    "SocialLinks": {
+      "title": "SocialLinks",
+      "description": "Studio social handles, contact details, and studio hubs.",
+      "type": "object",
+      "properties": {
+        "instagram": { "type": "string", "maxLength": 200 },
+        "youtube": { "type": "string", "maxLength": 200 },
+        "whatsapp": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 120 }
+      }
+    },
+    "WhyChoosePillar": {
+      "title": "WhyChoosePillar",
+      "description": "Studio highlight pillar on the About section.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "title": { "type": "string", "maxLength": 120 },
+        "tagline": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 600 }
+      },
+      "required": ["id", "title", "description"]
+    }
+  },
+  "firestore": {
+    "/client_reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/ClientReview" },
+      "description": "Client testimonials stored and managed via Studio Management"
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Client booking submissions and slot tracking"
+    },
+    "/reels/{reelId}": {
+      "schema": { "$ref": "#/entities/Reel" },
+      "description": "Studio video reels and showcase highlights"
+    },
+    "/packages/{packageId}": {
+      "schema": { "$ref": "#/entities/Package" },
+      "description": "Photography and film packages"
+    },
+    "/form_configs/{configId}": {
+      "schema": { "$ref": "#/entities/FormConfig" },
+      "description": "Dynamic booking form configuration"
+    },
+    "/teamMembers/{memberId}": {
+      "schema": { "$ref": "#/entities/TeamMember" },
+      "description": "Studio crew members"
+    },
+    "/slots/{slotId}": {
+      "schema": { "$ref": "#/entities/SlotAssignment" },
+      "description": "Crew shoot assignments"
+    },
+    "/socials/{socialId}": {
+      "schema": { "$ref": "#/entities/SocialLinks" },
+      "description": "Studio contact and social links"
+    },
+    "/why_choose/{pillarId}": {
+      "schema": { "$ref": "#/entities/WhyChoosePillar" },
+      "description": "Why Choose iCLICKS feature pillars"
+    }
+  }
+}

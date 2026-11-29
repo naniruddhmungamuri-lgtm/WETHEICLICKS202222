@@ -1,0 +1,6 @@
+{
+  "name": "ICLICKS Studio",
+  "description": "Cinematic photography and videography studio with Indian style booking, team schedule slots, reels with MP3 audio showcase, and admin command center.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

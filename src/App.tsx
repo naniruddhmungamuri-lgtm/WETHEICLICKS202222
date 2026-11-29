@@ -1,0 +1,801 @@
+import React, { useState, useEffect } from 'react';
+import { Header } from './components/Header';
+import { Hero } from './components/Hero';
+import { WhyChoose } from './components/WhyChoose';
+import { ReelsSection } from './components/ReelsSection';
+import { PackagesSection } from './components/PackagesSection';
+import { ClientReviews } from './components/ClientReviews';
+import { BookingForm } from './components/BookingForm';
+import { TeamPortal } from './components/TeamPortal';
+import { TeamSection } from './components/TeamSection';
+import { AdminDashboard } from './components/AdminDashboard';
+import { Footer } from './components/Footer';
+import { WatermarkBackground } from './components/IClicksLogo';
+import { AuthModal } from './components/AuthModal';
+import { IPhoneShowcaseModal } from './components/IPhoneShowcaseModal';
+import { WhatsAppFloatingButton } from './components/WhatsAppFloatingButton';
+import { BookingTrackerModal } from './components/BookingTrackerModal';
+import {
+  initialBookings,
+  initialClientReviews,
+  initialFormConfig,
+  initialPackages,
+  initialReels,
+  initialTeamMembers,
+  initialSocials,
+  initialSlots,
+  initialWhyChoosePillars,
+} from './data/initialData';
+import { Booking, ClientReview, FormConfig, Package, Reel, SlotAssignment, TeamMember, SocialLinks, WhyChoosePillar } from './types';
+import {
+  COLLECTIONS,
+  subscribeToCollection,
+  subscribeToDocument,
+  addFirestoreDoc,
+  setFirestoreDoc,
+  deleteFirestoreDoc,
+} from './lib/firebase';
+import { triggerBookingConfirmationEmails, triggerAdminWhatsAppAlert, WhatsAppTriggerResult } from './lib/cloudFunctions';
+
+export function App() {
+  const [activeTab, setActiveTab] = useState<'client' | 'team' | 'admin'>('client');
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [showIPhoneModal, setShowIPhoneModal] = useState(false);
+  const [showTrackerModal, setShowTrackerModal] = useState(false);
+  const [trackerInitialQuery, setTrackerInitialQuery] = useState('');
+
+  const handleOpenTrackerModal = (bookingId?: string) => {
+    setTrackerInitialQuery(bookingId || '');
+    setShowTrackerModal(true);
+  };
+
+  // Authentication Session States
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
+  const [authenticatedTeamMember, setAuthenticatedTeamMember] = useState<TeamMember | null>(null);
+
+  // Application Realtime Data States
+  const [formConfig, setFormConfig] = useState<FormConfig>(initialFormConfig);
+  const [reels, setReels] = useState<Reel[]>([]);
+  const [packages, setPackages] = useState<Package[]>(initialPackages);
+  const [bookings, setBookings] = useState<Booking[]>(initialBookings);
+  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
+  const [socials, setSocials] = useState<SocialLinks>(initialSocials);
+  const [slots, setSlots] = useState<SlotAssignment[]>(initialSlots);
+  const [whyChoosePillars, setWhyChoosePillars] = useState<WhyChoosePillar[]>(initialWhyChoosePillars);
+  const [clientReviews, setClientReviews] = useState<ClientReview[]>(initialClientReviews);
+  const [selectedPackageName, setSelectedPackageName] = useState<string | undefined>(undefined);
+  const [selectedArtistName, setSelectedArtistName] = useState<string | undefined>(undefined);
+
+  // SUBSCRIBE TO FIRESTORE REAL-TIME COLLECTIONS
+  useEffect(() => {
+    // 1. Subscribe to Form Config Document
+    const unsubscribeConfig = subscribeToDocument<FormConfig>('form_configs', 'main_config', (doc) => {
+      if (doc) setFormConfig(doc);
+    });
+
+    // 2. Subscribe to Reels Collection
+    const unsubscribeReels = subscribeToCollection<Reel>('reels', (items) => {
+      const uniqueReels = Array.from(new Map(items.map((r) => [r.id, r])).values());
+      setReels(uniqueReels);
+    });
+
+    // 3. Subscribe to Packages Collection
+    const unsubscribePackages = subscribeToCollection<Package>('packages', (items) => {
+      setPackages(items || []);
+    });
+
+    // 4. Subscribe to Bookings Collection
+    const unsubscribeBookings = subscribeToCollection<Booking>('bookings', (items) => {
+      const sorted = [...items].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+      setBookings(sorted);
+    });
+
+    // 5. Subscribe to Team Members Collection
+    const unsubscribeTeam = subscribeToCollection<TeamMember>('teamMembers', (items) => {
+      setTeamMembers(items || []);
+    });
+
+    // 6. Subscribe to Social Media Links Document
+    const unsubscribeSocials = subscribeToDocument<SocialLinks>('socials', 'main_socials', (doc) => {
+      if (doc) setSocials(doc);
+    });
+
+    // 7. Subscribe to Slots Collection
+    const unsubscribeSlots = subscribeToCollection<SlotAssignment>('slots', (items) => {
+      setSlots(items);
+    });
+
+    // 8. Subscribe to Why Choose Pillars Collection
+    const unsubscribeWhyChoose = subscribeToCollection<WhyChoosePillar>('why_choose', (items) => {
+      if (items && items.length > 0) {
+        setWhyChoosePillars(items);
+      } else {
+        setWhyChoosePillars(initialWhyChoosePillars);
+      }
+    });
+
+    // 9. Subscribe to Client Reviews Collection
+    const unsubscribeReviews = subscribeToCollection<ClientReview>(COLLECTIONS.CLIENT_REVIEWS, (items) => {
+      const sorted = [...(items || [])].sort((a, b) => {
+        if (Boolean(a.featured) !== Boolean(b.featured)) {
+          return a.featured ? -1 : 1;
+        }
+        return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+      });
+      setClientReviews(sorted);
+    });
+
+    return () => {
+      unsubscribeConfig();
+      unsubscribeReels();
+      unsubscribePackages();
+      unsubscribeBookings();
+      unsubscribeTeam();
+      unsubscribeSocials();
+      unsubscribeSlots();
+      unsubscribeWhyChoose();
+      unsubscribeReviews();
+    };
+  }, []);
+
+  // DYNAMIC WEBSITE FONT APPLIER EFFECT
+  useEffect(() => {
+    const selectedFont = formConfig.fontFamily || 'Plus Jakarta Sans';
+    let bodyFont = `'${selectedFont}', sans-serif`;
+    let headingFont = `'${selectedFont}', sans-serif`;
+
+    if (['Playfair Display', 'Cinzel', 'Cormorant Garamond'].includes(selectedFont)) {
+      bodyFont = `'${selectedFont}', serif`;
+      headingFont = `'${selectedFont}', serif`;
+    }
+
+    document.documentElement.style.setProperty('--app-font-body', bodyFont);
+    document.documentElement.style.setProperty('--app-font-heading', headingFont);
+    document.body.style.fontFamily = bodyFont;
+  }, [formConfig.fontFamily]);
+
+
+  const [authModalPortal, setAuthModalPortal] = useState<'admin' | 'team'>('team');
+
+  // Handle Tab Switch Restrictions
+  const handleTabChange = (tab: 'client' | 'team' | 'admin') => {
+    if (tab === 'admin' && !isAdminAuthenticated) {
+      setAuthModalPortal('admin');
+      setShowAuthModal(true);
+      return;
+    }
+    if (tab === 'team' && !authenticatedTeamMember) {
+      setAuthModalPortal('team');
+      setShowAuthModal(true);
+      return;
+    }
+    setActiveTab(tab);
+  };
+
+  // Customer Booking Submission (Saves to Firestore + Dispatches Admin WhatsApp & Email Alerts)
+  const handleBookingSubmit = async (
+    bookingData: Partial<Booking>
+  ): Promise<{ success: boolean; booking?: Booking; whatsappAlert?: WhatsAppTriggerResult }> => {
+    const bookingId = `BK-${Math.floor(1000 + Math.random() * 9000)}`;
+    const newBooking: Booking = {
+      id: bookingId,
+      fullName: bookingData.fullName || '',
+      contactNumber: bookingData.contactNumber || '',
+      email: bookingData.email || '',
+      eventType: bookingData.eventType || 'Cinematic Wedding',
+      city: bookingData.city || 'Mumbai',
+      eventDate: bookingData.eventDate || '',
+      location: bookingData.location || '',
+      preferredCallTime: bookingData.preferredCallTime || 'Morning (10 AM - 12 PM)',
+      customFieldsData: bookingData.customFieldsData || {},
+      status: 'Pending',
+      createdAt: new Date().toISOString(),
+    };
+
+    try {
+      // 1. Store booking data in Firestore first
+      await setFirestoreDoc('bookings', bookingId, newBooking);
+
+      // 2. Dispatch Admin WhatsApp Alert & Confirmation Emails in parallel
+      const [whatsappAlert] = await Promise.all([
+        triggerAdminWhatsAppAlert(newBooking, socials?.whatsapp),
+        triggerBookingConfirmationEmails(newBooking).catch((e) => {
+          console.error('Cloud function email trigger error:', e);
+          return null;
+        }),
+      ]);
+
+      // 3. Persist WhatsApp delivery status & URL on the stored booking document
+      const enrichedBooking: Booking = {
+        ...newBooking,
+        whatsappAlertStatus: whatsappAlert.mode,
+        whatsappAlertUrl: whatsappAlert.whatsappUrl,
+        whatsappAlertSentAt: whatsappAlert.timestamp,
+        whatsappAlertProvider: whatsappAlert.provider,
+      };
+
+      await setFirestoreDoc('bookings', bookingId, enrichedBooking);
+      setBookings((prev) => [enrichedBooking, ...prev.filter((b) => b.id !== bookingId)]);
+
+      return { success: true, booking: enrichedBooking, whatsappAlert };
+    } catch (err) {
+      console.error('Error saving booking to Firestore:', err);
+      // Fallback via Express API (also stores booking & triggers WhatsApp alert)
+      try {
+        const res = await fetch('/api/bookings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...bookingData, id: bookingId, adminWhatsApp: socials?.whatsapp }),
+        });
+        const data = await res.json();
+        if (data.success && data.booking) {
+          setBookings((prev) => [data.booking, ...prev.filter((b) => b.id !== data.booking.id)]);
+          triggerBookingConfirmationEmails(data.booking).catch((e) =>
+            console.error('Cloud function email trigger error:', e)
+          );
+          return { success: true, booking: data.booking, whatsappAlert: data.whatsappAlert };
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    return { success: false };
+  };
+
+  // Admin Update Form Layout (Saves to Firestore)
+  const handleUpdateFormConfig = async (newConfig: FormConfig) => {
+    try {
+      await setFirestoreDoc('form_configs', 'main_config', newConfig);
+      setFormConfig(newConfig);
+      return true;
+    } catch (err) {
+      console.error('Error updating form config in Firestore:', err);
+    }
+    return false;
+  };
+
+  // Admin Add / Delete Reel
+  const handleAddReel = async (reelData: Partial<Reel>) => {
+    const reelId = reelData.id || `reel-${Date.now()}`;
+    const newReel: Reel = {
+      id: reelId,
+      title: reelData.title || 'Cinematic Video Reel',
+      category: reelData.category || 'Reels & Instagram',
+      coverImage: reelData.coverImage || '',
+      audioUrl: reelData.audioUrl || 'https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3',
+      videoUrl: reelData.videoUrl || '',
+      views: reelData.views || '12.8K',
+      duration: reelData.duration || '0:30',
+      date: new Date().toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }),
+      tags: reelData.tags && reelData.tags.length > 0 ? reelData.tags : ['ICLICKS', 'ShotOniPhone', '4KCinema'],
+      isPinned: reelData.isPinned || false,
+    };
+
+    try {
+      await setFirestoreDoc('reels', reelId, newReel);
+      setReels((prev) => [newReel, ...prev.filter((r) => r.id !== reelId)]);
+      return true;
+    } catch (err) {
+      console.error('Error adding reel to Firestore:', err);
+    }
+    return false;
+  };
+
+  const handleDeleteReel = async (id: string) => {
+    try {
+      await deleteFirestoreDoc('reels', id);
+      setReels((prev) => prev.filter((r) => r.id !== id));
+      return true;
+    } catch (err) {
+      console.error('Error deleting reel:', err);
+    }
+    return false;
+  };
+
+  const handleTogglePinReel = async (id: string) => {
+    const target = reels.find((r) => r.id === id);
+    if (!target) return false;
+    const updatedReel: Reel = { ...target, isPinned: !target.isPinned };
+    try {
+      await setFirestoreDoc('reels', id, updatedReel);
+      setReels((prev) => prev.map((r) => (r.id === id ? updatedReel : r)));
+      return true;
+    } catch (err) {
+      console.error('Error toggling pin on reel:', err);
+    }
+    return false;
+  };
+
+  // Admin Add / Delete Package
+  const handleAddPackage = async (pkgData: Partial<Package>) => {
+    const pkgId = `pkg-${Date.now()}`;
+    const newPkg: Package = {
+      id: pkgId,
+      name: pkgData.name || 'Custom Package',
+      category: pkgData.category || 'WEDDING',
+      basePrice: pkgData.basePrice || 125000,
+      description: pkgData.description || 'Custom ICLICKS package',
+      features: pkgData.features || [],
+      status: 'Active',
+      popular: pkgData.popular || false,
+    };
+
+    try {
+      await setFirestoreDoc('packages', pkgId, newPkg);
+      setPackages((prev) => [newPkg, ...prev.filter((p) => p.id !== pkgId)]);
+      return true;
+    } catch (err) {
+      console.error('Error adding package:', err);
+    }
+    return false;
+  };
+
+  const handleDeletePackage = async (id: string) => {
+    try {
+      await deleteFirestoreDoc('packages', id);
+      setPackages((prev) => prev.filter((p) => p.id !== id));
+      return true;
+    } catch (err) {
+      console.error('Error deleting package:', err);
+    }
+    return false;
+  };
+
+  // Admin Add / Delete / Update Team Member
+  const handleAddTeamMember = async (memberData: Partial<TeamMember>) => {
+    const teamId = memberData.id || `ICL-TEAM-${100 + teamMembers.length + 1}`;
+    const newMember: TeamMember = {
+      id: teamId,
+      name: memberData.name || 'Team Cinematographer',
+      role: memberData.role || 'Cinematographer',
+      phone: memberData.phone || '+91 98765 00000',
+      email: memberData.email || 'team@iclicks.studio',
+      accessKey: memberData.accessKey || 'iclicks@123',
+      avatar: memberData.avatar || '',
+      status: memberData.status || 'Active',
+      bio: memberData.bio || `${memberData.name || 'Cinematographer'} is a skilled content creator capturing royal moments with precision.`,
+      specialties: memberData.specialties || ['Cinematography', 'Direction'],
+      yearsExperience: memberData.yearsExperience ?? 6,
+      completedShoots: memberData.completedShoots ?? 120,
+      cameraGear: memberData.cameraGear || ['iPhone 16 Pro Max 4K ProRes', 'Gimbal Stabilizer', 'Wireless Mic Set'],
+      awardText: memberData.awardText || 'Master Content Creator',
+    };
+
+    try {
+      await setFirestoreDoc('teamMembers', teamId, newMember);
+      setTeamMembers((prev) => [newMember, ...prev.filter((m) => m.id !== teamId)]);
+      return true;
+    } catch (err) {
+      console.error('Error adding team member:', err);
+    }
+    return false;
+  };
+
+  const handleUpdateTeamMember = async (updatedMember: TeamMember) => {
+    try {
+      await setFirestoreDoc('teamMembers', updatedMember.id, updatedMember);
+      setTeamMembers((prev) => prev.map((m) => (m.id === updatedMember.id ? updatedMember : m)));
+      return true;
+    } catch (err) {
+      console.error('Error updating team member:', err);
+    }
+    return false;
+  };
+
+  const handleDeleteTeamMember = async (id: string) => {
+    try {
+      await deleteFirestoreDoc('teamMembers', id);
+      setTeamMembers((prev) => prev.filter((m) => m.id !== id));
+      return true;
+    } catch (err) {
+      console.error('Error deleting team member:', err);
+    }
+    return false;
+  };
+
+  // Admin Delete Booking Log
+  const handleDeleteBooking = async (id: string) => {
+    try {
+      await deleteFirestoreDoc('bookings', id);
+      setBookings((prev) => prev.filter((b) => b.id !== id));
+      const linkedSlot = slots.find((s) => s.bookingId === id);
+      if (linkedSlot) {
+        await deleteFirestoreDoc('slots', linkedSlot.id);
+        setSlots((prev) => prev.filter((s) => s.bookingId !== id));
+      }
+      return true;
+    } catch (err) {
+      console.error('Error deleting booking:', err);
+    }
+    return false;
+  };
+
+  // Admin Delete Assigned Slot
+  const handleDeleteSlot = async (id: string) => {
+    try {
+      await deleteFirestoreDoc('slots', id);
+      setSlots((prev) => prev.filter((s) => s.id !== id));
+      return true;
+    } catch (err) {
+      console.error('Error deleting assigned slot:', err);
+    }
+    return false;
+  };
+
+  // Update Team Member Password (used in SMS Password Reset)
+  const handleUpdateTeamMemberPassword = async (teamId: string, newPass: string) => {
+    const member = teamMembers.find((m) => m.id === teamId);
+    if (!member) return false;
+
+    const updated = { ...member, accessKey: newPass };
+    try {
+      await setFirestoreDoc('teamMembers', teamId, updated);
+      setTeamMembers((prev) => prev.map((m) => (m.id === teamId ? updated : m)));
+      return true;
+    } catch (err) {
+      console.error('Error updating team member password:', err);
+    }
+    return false;
+  };
+
+  // Update Social Links in Firestore
+  const handleUpdateSocials = async (newSocials: SocialLinks) => {
+    try {
+      await setFirestoreDoc('socials', 'main_socials', newSocials);
+      setSocials(newSocials);
+      return true;
+    } catch (err) {
+      console.error('Error updating socials:', err);
+    }
+    return false;
+  };
+
+  // Assign Booking Slot to Team Member
+  const handleAssignBooking = async (assignData: {
+    bookingId: string;
+    teamMemberId: string;
+    slotTime: string;
+    equipment: string;
+    notes?: string;
+  }) => {
+    const booking = bookings.find((b) => b.id === assignData.bookingId);
+    const teamMember = teamMembers.find((t) => t.id === assignData.teamMemberId);
+    if (!booking || !teamMember) return false;
+
+    const updatedBooking: Booking = {
+      ...booking,
+      assignedTeamMemberId: teamMember.id,
+      assignedTeamMemberName: teamMember.name,
+      assignedSlotTime: assignData.slotTime,
+      status: 'Slot Assigned',
+    };
+
+    const slotId = `SLOT-${Math.floor(100 + Math.random() * 900)}`;
+    const newSlot: SlotAssignment = {
+      id: slotId,
+      bookingId: booking.id,
+      teamMemberId: teamMember.id,
+      teamMemberName: teamMember.name,
+      clientName: booking.fullName,
+      clientContact: booking.contactNumber,
+      eventType: booking.eventType,
+      eventDate: booking.eventDate,
+      slotTime: assignData.slotTime,
+      venueAddress: booking.location,
+      city: booking.city,
+      equipment: assignData.equipment,
+      status: 'Assigned',
+      notes: assignData.notes || 'Assigned by Studio Admin',
+    };
+
+    try {
+      await setFirestoreDoc('bookings', booking.id, updatedBooking);
+      await setFirestoreDoc('slots', slotId, newSlot);
+      setBookings((prev) => prev.map((b) => (b.id === booking.id ? updatedBooking : b)));
+      setSlots((prev) => [newSlot, ...prev]);
+      return true;
+    } catch (err) {
+      console.error('Error assigning slot:', err);
+    }
+    return false;
+  };
+
+  // Team Slot Status Update
+  const handleUpdateSlotStatus = async (slotId: string, newStatus: SlotAssignment['status']) => {
+    const slot = slots.find((s) => s.id === slotId);
+    if (!slot) return;
+
+    const updatedSlot = { ...slot, status: newStatus };
+    try {
+      await setFirestoreDoc('slots', slotId, updatedSlot);
+      setSlots((prev) => prev.map((s) => (s.id === slotId ? updatedSlot : s)));
+    } catch (err) {
+      console.error('Error updating slot status:', err);
+    }
+  };
+
+  // Admin Add / Delete Why Choose Pillar
+  const handleAddWhyChoosePillar = async (pillarData: Partial<WhyChoosePillar>) => {
+    const pillarId = `pillar-${Date.now()}`;
+    const newPillar: WhyChoosePillar = {
+      id: pillarId,
+      title: pillarData.title || '',
+      tagline: pillarData.tagline || 'EXCELLENCE & ARTISTRY',
+      description: pillarData.description || '',
+      image: pillarData.image || '',
+      badgeText: pillarData.badgeText || 'iCLICKS Quality',
+      iconType: pillarData.iconType || 'film',
+    };
+
+    try {
+      await setFirestoreDoc('why_choose', pillarId, newPillar);
+      setWhyChoosePillars((prev) => [newPillar, ...prev]);
+      return true;
+    } catch (err) {
+      console.error('Error adding why choose pillar:', err);
+      setWhyChoosePillars((prev) => [newPillar, ...prev]);
+      return true;
+    }
+  };
+
+  const handleDeleteWhyChoosePillar = async (id: string) => {
+    try {
+      await deleteFirestoreDoc('why_choose', id);
+      setWhyChoosePillars((prev) => prev.filter((p) => p.id !== id));
+      return true;
+    } catch (err) {
+      console.error('Error deleting why choose pillar:', err);
+      setWhyChoosePillars((prev) => prev.filter((p) => p.id !== id));
+      return true;
+    }
+  };
+
+  // Admin Add / Update / Delete Client Review (client_reviews collection)
+  const buildSanitizedReview = (reviewId: string, reviewData: Partial<ClientReview>, existingCreatedAt?: string): ClientReview => {
+    const clampedRating = Math.max(1, Math.min(5, Math.round(Number(reviewData.rating) || 5)));
+    const payload: ClientReview = {
+      id: reviewId,
+      clientName: (reviewData.clientName || '').trim().slice(0, 100),
+      eventType: (reviewData.eventType || 'Cinematic Wedding').trim().slice(0, 80),
+      city: (reviewData.city || 'Mumbai').trim().slice(0, 60),
+      rating: clampedRating,
+      quote: (reviewData.quote || '').trim().slice(0, 1200),
+      isPublished: reviewData.isPublished ?? true,
+      featured: Boolean(reviewData.featured),
+      createdAt: (existingCreatedAt || reviewData.createdAt || new Date().toISOString()).slice(0, 60),
+    };
+    if (reviewData.eventDate?.trim()) {
+      payload.eventDate = reviewData.eventDate.trim().slice(0, 40);
+    }
+    if (reviewData.packageOrService?.trim()) {
+      payload.packageOrService = reviewData.packageOrService.trim().slice(0, 100);
+    }
+    return payload;
+  };
+
+  const handleAddReview = async (reviewData: Partial<ClientReview>) => {
+    const reviewId = `rev-${Date.now()}`;
+    const newReview = buildSanitizedReview(reviewId, reviewData);
+    try {
+      await setFirestoreDoc(COLLECTIONS.CLIENT_REVIEWS, reviewId, newReview);
+      setClientReviews((prev) => [newReview, ...prev.filter((r) => r.id !== reviewId)]);
+      return true;
+    } catch (err) {
+      console.error('Error adding client review:', err);
+      return false;
+    }
+  };
+
+  const handleUpdateReview = async (updatedReview: ClientReview) => {
+    const existing = clientReviews.find((r) => r.id === updatedReview.id);
+    const cleanReview = buildSanitizedReview(updatedReview.id, updatedReview, existing?.createdAt || updatedReview.createdAt);
+    try {
+      await setFirestoreDoc(COLLECTIONS.CLIENT_REVIEWS, cleanReview.id, cleanReview);
+      setClientReviews((prev) => prev.map((r) => (r.id === cleanReview.id ? cleanReview : r)));
+      return true;
+    } catch (err) {
+      console.error('Error updating client review:', err);
+      return false;
+    }
+  };
+
+  const handleDeleteReview = async (id: string) => {
+    try {
+      await deleteFirestoreDoc(COLLECTIONS.CLIENT_REVIEWS, id);
+      setClientReviews((prev) => prev.filter((r) => r.id !== id));
+      return true;
+    } catch (err) {
+      console.error('Error deleting client review:', err);
+      return false;
+    }
+  };
+
+  const scrollToSection = (sectionId: string) => {
+    const el = document.getElementById(sectionId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
+  const handleSelectPackage = (pkg: Package) => {
+    setSelectedPackageName(pkg.name);
+    scrollToSection('booking-section');
+  };
+
+  const handleSelectArtist = (artistName: string) => {
+    setSelectedArtistName(artistName);
+    scrollToSection('booking-section');
+  };
+
+  // Filter slots for logged in team member
+  const loggedInTeamSlots = authenticatedTeamMember
+    ? slots.filter((s) => s.teamMemberId === authenticatedTeamMember.id)
+    : [];
+
+  return (
+    <div className="min-h-screen bg-[#0A0A0A] text-[#f2f2f2] font-sans selection:bg-[#00cbfe] selection:text-black relative overflow-x-hidden">
+      {/* SUBTLE BACKGROUND WATERMARK OF ICLICKS LOGO ACROSS ALL PAGES */}
+      <WatermarkBackground opacity={0.035} />
+
+      {/* SHOT ON IPHONE INTERACTIVE SHOWCASE MODAL */}
+      <IPhoneShowcaseModal
+        isOpen={showIPhoneModal}
+        onClose={() => setShowIPhoneModal(false)}
+        onBookNow={() => {
+          setShowIPhoneModal(false);
+          scrollToSection('booking-section');
+        }}
+      />
+
+      {/* LOGIN & AUTHENTICATION MODAL */}
+      {showAuthModal && (
+        <div className="fixed inset-0 bg-black/85 backdrop-blur-xl z-[100] flex items-center justify-center p-5 overflow-y-auto">
+          <div className="w-full max-w-md relative">
+            <button
+              onClick={() => setShowAuthModal(false)}
+              className="absolute -top-10 right-0 text-neutral-400 hover:text-white font-mono text-xs uppercase"
+            >
+              Close [✕]
+            </button>
+            <AuthModal
+              teamMembers={teamMembers}
+              socials={socials}
+              initialPortal={authModalPortal}
+              onAdminLoginSuccess={() => {
+                setIsAdminAuthenticated(true);
+                setShowAuthModal(false);
+                setActiveTab('admin');
+              }}
+              onTeamLoginSuccess={(member) => {
+                setAuthenticatedTeamMember(member);
+                setShowAuthModal(false);
+                setActiveTab('team');
+              }}
+              onUpdateTeamMemberPassword={handleUpdateTeamMemberPassword}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Top Navigation Header */}
+      <Header
+        activeTab={activeTab}
+        setActiveTab={handleTabChange}
+        onNavigateSection={scrollToSection}
+        onOpenIPhoneModal={() => setShowIPhoneModal(true)}
+        onOpenTrackerModal={() => handleOpenTrackerModal()}
+        socials={socials}
+      />
+
+      {/* View Switcher Content */}
+      <main className="w-full relative z-10">
+        {activeTab === 'client' && (
+          <div className="animate-fade-in">
+            {/* Hero Section */}
+            <Hero
+              onBookClick={() => scrollToSection('booking-section')}
+              onReelsClick={() => scrollToSection('reels-section')}
+              onOpenIPhoneModal={() => setShowIPhoneModal(true)}
+              socials={socials}
+              customLogoUrl={formConfig?.customLogoUrl}
+            />
+
+            {/* Why Choose ICLICKS */}
+            <WhyChoose pillars={whyChoosePillars} onOpenIPhoneModal={() => setShowIPhoneModal(true)} />
+
+            {/* Meet the Team Section */}
+            <TeamSection teamMembers={teamMembers} onSelectArtistForBooking={handleSelectArtist} />
+
+            {/* Reels & MP3 Audio Section */}
+            <ReelsSection reels={reels} onBookClick={() => scrollToSection('booking-section')} />
+
+            {/* Service Packages Section */}
+            <PackagesSection packages={packages} onSelectPackage={handleSelectPackage} />
+
+            {/* Client Testimonials Section */}
+            <ClientReviews reviews={clientReviews} onBookClick={() => scrollToSection('booking-section')} />
+
+            {/* Indian-Style Customer Booking Form */}
+            <BookingForm
+              formConfig={formConfig}
+              onSubmitBooking={handleBookingSubmit}
+              preselectedPackageName={selectedPackageName}
+              requestedArtistName={selectedArtistName}
+              onOpenTrackerModal={handleOpenTrackerModal}
+            />
+
+            {/* Footer */}
+            <Footer socials={socials} />
+          </div>
+        )}
+
+        {activeTab === 'team' && (
+          <TeamPortal
+            authenticatedMember={authenticatedTeamMember}
+            assignedSlots={loggedInTeamSlots}
+            onLogoutTeam={() => {
+              setAuthenticatedTeamMember(null);
+              setActiveTab('client');
+            }}
+            onUpdateSlotStatus={handleUpdateSlotStatus}
+            onOpenAuthModal={() => setShowAuthModal(true)}
+          />
+        )}
+
+        {activeTab === 'admin' && (
+          <AdminDashboard
+            formConfig={formConfig}
+            onUpdateFormConfig={handleUpdateFormConfig}
+            reels={reels}
+            onAddReel={handleAddReel}
+            onDeleteReel={handleDeleteReel}
+            onTogglePinReel={handleTogglePinReel}
+            packages={packages}
+            onAddPackage={handleAddPackage}
+            onDeletePackage={handleDeletePackage}
+            bookings={bookings}
+            onAssignBooking={handleAssignBooking}
+            onDeleteBooking={handleDeleteBooking}
+            slots={slots}
+            onUpdateSlotStatus={handleUpdateSlotStatus}
+            onDeleteSlot={handleDeleteSlot}
+            teamMembers={teamMembers}
+            onAddTeamMember={handleAddTeamMember}
+            onUpdateTeamMember={handleUpdateTeamMember}
+            onDeleteTeamMember={handleDeleteTeamMember}
+            socials={socials}
+            onUpdateSocials={handleUpdateSocials}
+            whyChoosePillars={whyChoosePillars}
+            onAddWhyChoosePillar={handleAddWhyChoosePillar}
+            onDeleteWhyChoosePillar={handleDeleteWhyChoosePillar}
+            clientReviews={clientReviews}
+            onAddReview={handleAddReview}
+            onUpdateReview={handleUpdateReview}
+            onDeleteReview={handleDeleteReview}
+            onLogoutAdmin={() => {
+              setIsAdminAuthenticated(false);
+              setActiveTab('client');
+            }}
+          />
+        )}
+      </main>
+
+      {/* Booking Tracker Modal */}
+      {showTrackerModal && (
+        <BookingTrackerModal
+          bookings={bookings}
+          slots={slots}
+          socials={socials}
+          initialQuery={trackerInitialQuery}
+          onClose={() => setShowTrackerModal(false)}
+        />
+      )}
+
+      {/* Floating WhatsApp Action Button */}
+      <WhatsAppFloatingButton socials={socials} />
+
+    </div>
+  );
+}
+
+export default App;

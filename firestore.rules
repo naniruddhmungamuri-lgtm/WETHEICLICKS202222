@@ -1,0 +1,117 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidClientReview(data) {
+      return data.keys().hasAll([
+        'id',
+        'clientName',
+        'eventType',
+        'city',
+        'rating',
+        'quote',
+        'isPublished',
+        'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'id',
+        'clientName',
+        'eventType',
+        'city',
+        'eventDate',
+        'rating',
+        'quote',
+        'packageOrService',
+        'isPublished',
+        'featured',
+        'createdAt'
+      ])
+      && isValidId(data.id)
+      && data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 100
+      && data.eventType is string && data.eventType.size() >= 1 && data.eventType.size() <= 80
+      && data.city is string && data.city.size() >= 1 && data.city.size() <= 60
+      && (!('eventDate' in data) || (data.eventDate is string && data.eventDate.size() <= 40))
+      && data.rating is int && data.rating >= 1 && data.rating <= 5
+      && data.quote is string && data.quote.size() >= 5 && data.quote.size() <= 1200
+      && (!('packageOrService' in data) || (data.packageOrService is string && data.packageOrService.size() <= 100))
+      && data.isPublished is bool
+      && (!('featured' in data) || data.featured is bool)
+      && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 60;
+    }
+
+    // Connection validation probe
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Client Testimonials Collection
+    match /client_reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if true;
+      allow create: if isValidId(reviewId)
+        && isValidClientReview(incoming())
+        && incoming().id == reviewId;
+      allow update: if isValidId(reviewId)
+        && isValidClientReview(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(reviewId);
+    }
+
+    // Existing studio collections (kept functional for current client & studio flows)
+    match /bookings/{bookingId} {
+      allow get, write: if isValidId(bookingId);
+      allow list: if true;
+    }
+
+    match /reels/{reelId} {
+      allow get, write: if isValidId(reelId);
+      allow list: if true;
+    }
+
+    match /packages/{packageId} {
+      allow get, write: if isValidId(packageId);
+      allow list: if true;
+    }
+
+    match /form_configs/{configId} {
+      allow get, write: if isValidId(configId);
+      allow list: if true;
+    }
+
+    match /teamMembers/{memberId} {
+      allow get, write: if isValidId(memberId);
+      allow list: if true;
+    }
+
+    match /slots/{slotId} {
+      allow get, write: if isValidId(slotId);
+      allow list: if true;
+    }
+
+    match /socials/{socialId} {
+      allow get, write: if isValidId(socialId);
+      allow list: if true;
+    }
+
+    match /why_choose/{pillarId} {
+      allow get, write: if isValidId(pillarId);
+      allow list: if true;
+    }
+  }
+}

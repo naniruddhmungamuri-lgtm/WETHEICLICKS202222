@@ -1,0 +1,3304 @@
+import React, { useState } from 'react';
+import {
+  ShieldCheck,
+  Plus,
+  Trash2,
+  Edit3,
+  Music,
+  Upload,
+  CheckCircle2,
+  Sliders,
+  Calendar,
+  DollarSign,
+  Send,
+  UserCheck,
+  Play,
+  Pause,
+  Users,
+  Share2,
+  Phone,
+  Mail,
+  MapPin,
+  Instagram,
+  Youtube,
+  Facebook,
+  MessageCircle,
+  Twitter,
+  Linkedin,
+  Smartphone,
+  Key,
+  Image,
+  Film,
+  Clock,
+  CalendarCheck,
+  Search,
+  Filter,
+  Type,
+  Palette,
+  Pin,
+  Star,
+  Quote,
+  Eye,
+  EyeOff
+} from 'lucide-react';
+import { Booking, ClientReview, FormConfig, FormField, Package, Reel, SlotAssignment, TeamMember, SocialLinks, WhyChoosePillar } from '../types';
+import { IClicksLogo } from './IClicksLogo';
+
+interface AdminDashboardProps {
+  formConfig: FormConfig;
+  onUpdateFormConfig: (newConfig: FormConfig) => Promise<boolean>;
+  reels: Reel[];
+  onAddReel: (reelData: Partial<Reel>) => Promise<boolean>;
+  onDeleteReel: (id: string) => Promise<boolean>;
+  onTogglePinReel?: (id: string) => Promise<boolean>;
+  packages: Package[];
+  onAddPackage: (pkgData: Partial<Package>) => Promise<boolean>;
+  onDeletePackage: (id: string) => Promise<boolean>;
+  bookings: Booking[];
+  onAssignBooking: (data: { bookingId: string; teamMemberId: string; slotTime: string; equipment: string; notes?: string }) => Promise<boolean>;
+  onDeleteBooking?: (id: string) => Promise<boolean>;
+  slots?: SlotAssignment[];
+  onUpdateSlotStatus?: (slotId: string, newStatus: SlotAssignment['status']) => void;
+  onDeleteSlot?: (slotId: string) => Promise<boolean>;
+  teamMembers: TeamMember[];
+  onAddTeamMember: (member: Partial<TeamMember>) => Promise<boolean>;
+  onUpdateTeamMember?: (member: TeamMember) => Promise<boolean>;
+  onDeleteTeamMember: (id: string) => Promise<boolean>;
+  socials: SocialLinks;
+  onUpdateSocials: (socials: SocialLinks) => Promise<boolean>;
+  whyChoosePillars?: WhyChoosePillar[];
+  onAddWhyChoosePillar?: (pillar: Partial<WhyChoosePillar>) => Promise<boolean>;
+  onDeleteWhyChoosePillar?: (id: string) => Promise<boolean>;
+  clientReviews?: ClientReview[];
+  onAddReview?: (review: Partial<ClientReview>) => Promise<boolean>;
+  onUpdateReview?: (review: ClientReview) => Promise<boolean>;
+  onDeleteReview?: (id: string) => Promise<boolean>;
+  onLogoutAdmin: () => void;
+}
+
+export const AdminDashboard: React.FC<AdminDashboardProps> = ({
+  formConfig,
+  onUpdateFormConfig,
+  reels,
+  onAddReel,
+  onDeleteReel,
+  onTogglePinReel,
+  packages,
+  onAddPackage,
+  onDeletePackage,
+  bookings,
+  onAssignBooking,
+  onDeleteBooking,
+  slots = [],
+  onUpdateSlotStatus,
+  onDeleteSlot,
+  teamMembers,
+  onAddTeamMember,
+  onUpdateTeamMember,
+  onDeleteTeamMember,
+  socials,
+  onUpdateSocials,
+  whyChoosePillars = [],
+  onAddWhyChoosePillar,
+  onDeleteWhyChoosePillar,
+  clientReviews = [],
+  onAddReview,
+  onUpdateReview,
+  onDeleteReview,
+  onLogoutAdmin,
+}) => {
+  const [activeTab, setActiveTab] = useState<'overview' | 'team-mgmt' | 'form-studio' | 'reels' | 'packages' | 'why-us' | 'reviews' | 'bookings' | 'assigned-slots' | 'socials'>('overview');
+
+  // ASSIGNED SLOTS SEARCH & FILTER STATE
+  const [slotStatusFilter, setSlotStatusFilter] = useState<string>('ALL');
+  const [slotSearchQuery, setSlotSearchQuery] = useState<string>('');
+
+  // WHY CHOOSE US EDIT STATE
+  const [pillarTitle, setPillarTitle] = useState('');
+  const [pillarTagline, setPillarTagline] = useState('');
+  const [pillarDescription, setPillarDescription] = useState('');
+  const [pillarImage, setPillarImage] = useState('');
+  const [pillarBadgeText, setPillarBadgeText] = useState('iCLICKS Verified Quality');
+  const [pillarIconType, setPillarIconType] = useState<'film' | 'wand' | 'compass' | 'sparkles' | 'camera' | 'iphone' | 'award'>('film');
+  const [addingPillar, setAddingPillar] = useState(false);
+  const [pillarMsg, setPillarMsg] = useState('');
+
+  const handleCreatePillar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pillarTitle || !pillarDescription) return;
+    setAddingPillar(true);
+    setPillarMsg('');
+
+    if (onAddWhyChoosePillar) {
+      const success = await onAddWhyChoosePillar({
+        title: pillarTitle,
+        tagline: pillarTagline || 'EXCELLENCE & ARTISTRY',
+        description: pillarDescription,
+        image: pillarImage || '',
+        badgeText: pillarBadgeText,
+        iconType: pillarIconType,
+      });
+
+      if (success) {
+        setPillarTitle('');
+        setPillarTagline('');
+        setPillarDescription('');
+        setPillarImage('');
+        setPillarMsg('Why Choose ICLICKS feature pillar successfully added and synced live!');
+      }
+    }
+    setAddingPillar(false);
+  };
+
+  // CLIENT REVIEWS MANAGEMENT STATE
+  const [reviewClientName, setReviewClientName] = useState('');
+  const [reviewEventType, setReviewEventType] = useState('Cinematic Wedding');
+  const [reviewCity, setReviewCity] = useState('Mumbai');
+  const [reviewEventDate, setReviewEventDate] = useState('');
+  const [reviewRating, setReviewRating] = useState<number>(5);
+  const [reviewQuote, setReviewQuote] = useState('');
+  const [reviewService, setReviewService] = useState('');
+  const [reviewPublished, setReviewPublished] = useState(true);
+  const [reviewFeatured, setReviewFeatured] = useState(false);
+  const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
+  const [savingReview, setSavingReview] = useState(false);
+  const [reviewMsg, setReviewMsg] = useState('');
+  const [reviewErrorMsg, setReviewErrorMsg] = useState('');
+  const [reviewSearchQuery, setReviewSearchQuery] = useState('');
+  const [reviewFilterStatus, setReviewFilterStatus] = useState<'ALL' | 'PUBLISHED' | 'HIDDEN'>('ALL');
+
+  const resetReviewForm = () => {
+    setReviewClientName('');
+    setReviewEventType('Cinematic Wedding');
+    setReviewCity('Mumbai');
+    setReviewEventDate('');
+    setReviewRating(5);
+    setReviewQuote('');
+    setReviewService('');
+    setReviewPublished(true);
+    setReviewFeatured(false);
+    setEditingReviewId(null);
+  };
+
+  const handleStartEditReview = (review: ClientReview) => {
+    setEditingReviewId(review.id);
+    setReviewClientName(review.clientName);
+    setReviewEventType(review.eventType);
+    setReviewCity(review.city);
+    setReviewEventDate(review.eventDate || '');
+    setReviewRating(review.rating || 5);
+    setReviewQuote(review.quote);
+    setReviewService(review.packageOrService || '');
+    setReviewPublished(review.isPublished !== false);
+    setReviewFeatured(Boolean(review.featured));
+    setReviewMsg('');
+    setReviewErrorMsg('');
+  };
+
+  const handleSaveReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setReviewMsg('');
+    setReviewErrorMsg('');
+
+    const trimmedName = reviewClientName.trim();
+    const trimmedQuote = reviewQuote.trim();
+    if (!trimmedName || trimmedQuote.length < 5) {
+      setReviewErrorMsg('Please enter the client name and a testimonial quote of at least 5 characters.');
+      return;
+    }
+
+    setSavingReview(true);
+    let ok = false;
+
+    if (editingReviewId && onUpdateReview) {
+      const existing = clientReviews.find((r) => r.id === editingReviewId);
+      if (existing) {
+        ok = await onUpdateReview({
+          ...existing,
+          clientName: trimmedName,
+          eventType: reviewEventType.trim() || 'Cinematic Wedding',
+          city: reviewCity.trim() || 'Mumbai',
+          eventDate: reviewEventDate.trim() || undefined,
+          rating: reviewRating,
+          quote: trimmedQuote,
+          packageOrService: reviewService.trim() || undefined,
+          isPublished: reviewPublished,
+          featured: reviewFeatured,
+        });
+        if (ok) {
+          setReviewMsg('Client review updated and synced to Firestore.');
+          resetReviewForm();
+        }
+      }
+    } else if (onAddReview) {
+      ok = await onAddReview({
+        clientName: trimmedName,
+        eventType: reviewEventType.trim() || 'Cinematic Wedding',
+        city: reviewCity.trim() || 'Mumbai',
+        eventDate: reviewEventDate.trim() || undefined,
+        rating: reviewRating,
+        quote: trimmedQuote,
+        packageOrService: reviewService.trim() || undefined,
+        isPublished: reviewPublished,
+        featured: reviewFeatured,
+      });
+      if (ok) {
+        setReviewMsg('Client review published to Firestore.');
+        resetReviewForm();
+      }
+    }
+
+    if (!ok) {
+      setReviewErrorMsg('Unable to save review to Firestore. Check permissions or input length.');
+    }
+    setSavingReview(false);
+  };
+
+  // FORM STUDIO STATE
+  const [localFormConfig, setLocalFormConfig] = useState<FormConfig>({ ...formConfig });
+  const [newCustomLabel, setNewCustomLabel] = useState('');
+  const [newCustomKey, setNewCustomKey] = useState('');
+  const [newCustomType, setNewCustomType] = useState<'text' | 'number' | 'select'>('text');
+  const [publishingConfig, setPublishingConfig] = useState(false);
+  const [formConfigSuccessMsg, setFormConfigSuccessMsg] = useState('');
+
+  // REEL UPLOAD STATE (VIDEO REELS WITHOUT THUMBNAILS)
+  const [reelTitle, setReelTitle] = useState('');
+  const [reelCategory, setReelCategory] = useState('Cinematic Wedding');
+  const [reelAudioUrl, setReelAudioUrl] = useState('');
+  const [reelVideoUrl, setReelVideoUrl] = useState('');
+  const [reelTags, setReelTags] = useState('Royal, Cinema, Shot on iPhone');
+  const [reelIsPinned, setReelIsPinned] = useState(false);
+  const [uploadingReel, setUploadingReel] = useState(false);
+  const [audioFileName, setAudioFileName] = useState('');
+  const [videoFileName, setVideoFileName] = useState('');
+  const [reelSuccessMsg, setReelSuccessMsg] = useState('');
+
+  // Direct Audio File Upload Handler (MP3 / WAV / AAC)
+  const handleAudioFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setAudioFileName(file.name);
+      try {
+        const url = URL.createObjectURL(file);
+        setReelAudioUrl(url);
+      } catch (err) {
+        setReelAudioUrl('https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3');
+      }
+    }
+  };
+
+  // Direct Video File Upload Handler (MP4 / WebM / MOV)
+  const handleVideoFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setVideoFileName(file.name);
+      try {
+        const url = URL.createObjectURL(file);
+        setReelVideoUrl(url);
+      } catch (err) {
+        setReelVideoUrl('');
+      }
+    }
+  };
+
+  // PACKAGE STATE
+  const [pkgName, setPkgName] = useState('');
+  const [pkgCategory, setPkgCategory] = useState<'WEDDING' | 'OUTDOOR' | 'COMMERCIAL' | 'EVENT' | 'ROYAL'>('WEDDING');
+  const [pkgPrice, setPkgPrice] = useState('125000');
+  const [pkgDesc, setPkgDesc] = useState('');
+  const [pkgFeatures, setPkgFeatures] = useState('2 Photographers + 2 Cinematographers\n4K Drone Aerial Coverage\nEdited Showreel + MP3 Soundtrack');
+  const [creatingPkg, setCreatingPkg] = useState(false);
+
+  // BOOKING ASSIGNMENT STATE
+  const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null);
+  const [bookingSearch, setBookingSearch] = useState('');
+  const [slotSearch, setSlotSearch] = useState('');
+  const [assignTeamMemberId, setAssignTeamMemberId] = useState(teamMembers[0]?.id || 'ICL-TEAM-101');
+  const [assignSlotTime, setAssignSlotTime] = useState('09:00 AM - 11:30 AM');
+  const [assignEquipment, setAssignEquipment] = useState('Dual Sony FX6 Rig + 35mm Prime');
+  const [assignNotes, setAssignNotes] = useState('Royal entrance coverage required.');
+  const [assigningSlot, setAssigningSlot] = useState(false);
+
+  // TEAM MEMBER CREATION & EDITING STATE
+  const [newTeamId, setNewTeamId] = useState(`ICL-TEAM-${100 + teamMembers.length + 1}`);
+  const [newTeamName, setNewTeamName] = useState('');
+  const [newTeamRole, setNewTeamRole] = useState('Lead Cinematographer');
+  const [newTeamAvatar, setNewTeamAvatar] = useState('');
+  const [newTeamPhone, setNewTeamPhone] = useState('+91 98765 ');
+  const [newTeamEmail, setNewTeamEmail] = useState('');
+  const [newTeamPass, setNewTeamPass] = useState('iclicks@123');
+  const [newTeamBio, setNewTeamBio] = useState('');
+  const [newTeamSpecialties, setNewTeamSpecialties] = useState('Cinematography, Royal Weddings');
+  const [newTeamExp, setNewTeamExp] = useState('6');
+  const [newTeamShoots, setNewTeamShoots] = useState('140');
+  const [newTeamAward, setNewTeamAward] = useState('Gold Wedding Filmmaker');
+  const [creatingTeam, setCreatingTeam] = useState(false);
+  const [teamSuccessMsg, setTeamSuccessMsg] = useState('');
+
+  // EDIT TEAM MEMBER MODAL STATE
+  const [editingMember, setEditingMember] = useState<TeamMember | null>(null);
+  const [editMemberAvatar, setEditMemberAvatar] = useState('');
+  const [editMemberName, setEditMemberName] = useState('');
+  const [editMemberRole, setEditMemberRole] = useState('');
+  const [editMemberPhone, setEditMemberPhone] = useState('');
+  const [editMemberBio, setEditMemberBio] = useState('');
+  const [editMemberAward, setEditMemberAward] = useState('');
+  const [savingMemberEdit, setSavingMemberEdit] = useState(false);
+
+  const compressImageFile = (file: File, maxDim = 500, quality = 0.75): Promise<string> => {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const img = new Image();
+        img.onload = () => {
+          let width = img.width;
+          let height = img.height;
+          if (width > maxDim || height > maxDim) {
+            if (width > height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          } else {
+            resolve(event.target?.result as string);
+          }
+        };
+        img.onerror = () => resolve(event.target?.result as string);
+        img.src = event.target?.result as string;
+      };
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const handleAvatarFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, isEdit = false) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 10 * 1024 * 1024) {
+        alert('Photo file size should be under 10MB');
+        return;
+      }
+      try {
+        const photoUrl = await compressImageFile(file, 500, 0.75);
+        if (isEdit) {
+          setEditMemberAvatar(photoUrl);
+        } else {
+          setNewTeamAvatar(photoUrl);
+        }
+      } catch (err) {
+        console.error('Photo compression error:', err);
+      }
+    }
+  };
+
+  // SOCIAL LINKS & MAJOR STUDIO HUBS STATE
+  const [localSocials, setLocalSocials] = useState<SocialLinks>({ ...socials });
+  const [newHubText, setNewHubText] = useState('');
+  const [savingSocials, setSavingSocials] = useState(false);
+  const [socialsSuccessMsg, setSocialsSuccessMsg] = useState('');
+
+  React.useEffect(() => {
+    setLocalSocials({ ...socials });
+  }, [socials]);
+
+  const [whatsappServerStatus, setWhatsappServerStatus] = useState<{
+    automatedEnabled: boolean;
+    provider: string;
+  } | null>(null);
+
+  React.useEffect(() => {
+    fetch('/api/whatsapp/status')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) setWhatsappServerStatus(data);
+      })
+      .catch(() => {});
+  }, []);
+
+  const DEFAULT_STUDIO_HUBS = [
+    'Mumbai — Bandra West Studio',
+    'Delhi NCR — Cyber City Hub',
+    'Jaipur — C-Scheme Creative Space',
+    'Udaipur — Lake Palace Road Office',
+    'Hyderabad — Jubilee Hills Studio',
+    'Bengaluru — Indiranagar Loft',
+  ];
+
+  const currentHubs = localSocials.studioHubs && localSocials.studioHubs.length > 0
+    ? localSocials.studioHubs
+    : DEFAULT_STUDIO_HUBS;
+
+  const handleAddHub = () => {
+    if (!newHubText.trim()) return;
+    const updated = [...currentHubs, newHubText.trim()];
+    setLocalSocials((prev) => ({ ...prev, studioHubs: updated }));
+    setNewHubText('');
+  };
+
+  const handleUpdateHub = (index: number, val: string) => {
+    const updated = [...currentHubs];
+    updated[index] = val;
+    setLocalSocials((prev) => ({ ...prev, studioHubs: updated }));
+  };
+
+  const handleDeleteHub = (index: number) => {
+    const updated = currentHubs.filter((_, i) => i !== index);
+    setLocalSocials((prev) => ({ ...prev, studioHubs: updated }));
+  };
+
+  const handleMoveHub = (index: number, direction: 'up' | 'down') => {
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= currentHubs.length) return;
+    const updated = [...currentHubs];
+    const temp = updated[index];
+    updated[index] = updated[targetIndex];
+    updated[targetIndex] = temp;
+    setLocalSocials((prev) => ({ ...prev, studioHubs: updated }));
+  };
+
+  const handleResetHubs = () => {
+    setLocalSocials((prev) => ({ ...prev, studioHubs: [...DEFAULT_STUDIO_HUBS] }));
+  };
+
+  // AUDIO PLAYER PREVIEW IN ADMIN
+  const [previewAudioUrl, setPreviewAudioUrl] = useState<string | null>(null);
+  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+  const audioRef = React.useRef<HTMLAudioElement | null>(null);
+
+  // FONT SWITCHER PRESETS
+  const FONT_OPTIONS = [
+    {
+      id: 'Plus Jakarta Sans',
+      name: 'Plus Jakarta Sans',
+      category: 'MODERN CLEAN',
+      desc: 'Ultra-crisp geometric sans-serif for sleek modern studios.',
+      cssFont: "'Plus Jakarta Sans', sans-serif",
+    },
+    {
+      id: 'Playfair Display',
+      name: 'Playfair Display',
+      category: 'LUXURY EDITORIAL',
+      desc: 'High-fashion, classical serif for regal wedding films.',
+      cssFont: "'Playfair Display', serif",
+    },
+    {
+      id: 'Cinzel',
+      name: 'Cinzel',
+      category: 'ROYAL CINEMATIC',
+      desc: 'Majestic Roman inscriptions ideal for royal wedding coverage.',
+      cssFont: "'Cinzel', serif",
+    },
+    {
+      id: 'Syne',
+      name: 'Syne',
+      category: 'AVANT-GARDE FASHION',
+      desc: 'Bold trendsetting typography for high-end fashion shoot reels.',
+      cssFont: "'Syne', sans-serif",
+    },
+    {
+      id: 'Montserrat',
+      name: 'Montserrat',
+      category: 'BOLD STUDIO',
+      desc: 'Punchy geometric studio lettering with high visual impact.',
+      cssFont: "'Montserrat', sans-serif",
+    },
+    {
+      id: 'Poppins',
+      name: 'Poppins',
+      category: 'SLEEK MINIMALIST',
+      desc: 'Contemporary geometric aesthetic with smooth rounded edges.',
+      cssFont: "'Poppins', sans-serif",
+    },
+    {
+      id: 'Space Grotesk',
+      name: 'Space Grotesk',
+      category: 'TECH FUTURISTIC',
+      desc: 'Precision tech typography for next-gen 4K cinema gear.',
+      cssFont: "'Space Grotesk', sans-serif",
+    },
+    {
+      id: 'Outfit',
+      name: 'Outfit',
+      category: 'HIGH CONTRAST PRO',
+      desc: 'Vibrant geometric proportions with premium high-contrast style.',
+      cssFont: "'Outfit', sans-serif",
+    },
+    {
+      id: 'Cormorant Garamond',
+      name: 'Cormorant Garamond',
+      category: 'HERITAGE ROMANCE',
+      desc: 'Graceful heritage serif bringing romantic luxury to heritage venues.',
+      cssFont: "'Cormorant Garamond', serif",
+    },
+  ];
+
+  const handleQuickChangeFont = async (fontName: string) => {
+    const updatedConfig: FormConfig = {
+      ...localFormConfig,
+      fontFamily: fontName,
+    };
+    setLocalFormConfig(updatedConfig);
+    setPublishingConfig(true);
+    setFormConfigSuccessMsg('');
+    const success = await onUpdateFormConfig(updatedConfig);
+    if (success) {
+      setFormConfigSuccessMsg(`✨ Website font successfully changed live to "${fontName}" across all pages!`);
+    }
+    setPublishingConfig(false);
+  };
+
+  // Save Form Studio
+  const handlePublishFormConfig = async () => {
+    setPublishingConfig(true);
+    setFormConfigSuccessMsg('');
+    const success = await onUpdateFormConfig(localFormConfig);
+    if (success) {
+      setFormConfigSuccessMsg('Form layout published to Firebase! Customer booking form updated auto-synced.');
+    }
+    setPublishingConfig(false);
+  };
+
+  const handleToggleField = (fieldId: string) => {
+    setLocalFormConfig((prev) => ({
+      ...prev,
+      fields: prev.fields.map((f) => (f.id === fieldId ? { ...f, enabled: !f.enabled } : f)),
+    }));
+  };
+
+  const handleAddCustomField = () => {
+    if (!newCustomLabel) return;
+    const keyName = newCustomKey || newCustomLabel.toLowerCase().replace(/\s+/g, '_');
+    const newField: FormField = {
+      id: `cf-${Date.now()}`,
+      label: newCustomLabel,
+      key: keyName,
+      type: newCustomType,
+      required: false,
+      enabled: true,
+    };
+
+    setLocalFormConfig((prev) => ({
+      ...prev,
+      customFields: [...(prev.customFields || []), newField],
+    }));
+
+    setNewCustomLabel('');
+    setNewCustomKey('');
+  };
+
+  // Create Team Member
+  const handleCreateTeamMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTeamName || !newTeamPhone) return;
+
+    setCreatingTeam(true);
+    setTeamSuccessMsg('');
+
+    const success = await onAddTeamMember({
+      id: newTeamId.trim(),
+      name: newTeamName,
+      role: newTeamRole,
+      phone: newTeamPhone,
+      email: newTeamEmail || `${newTeamName.toLowerCase().replace(/\s+/g, '')}@iclicks.studio`,
+      accessKey: newTeamPass,
+      avatar: newTeamAvatar || '',
+      status: 'Active',
+      bio: newTeamBio || `${newTeamName} is a seasoned ${newTeamRole} capturing royal moments with cinematic mastery.`,
+      specialties: newTeamSpecialties ? newTeamSpecialties.split(',').map((s) => s.trim()) : ['Cinematography', 'Direction'],
+      yearsExperience: Number(newTeamExp) || 6,
+      completedShoots: Number(newTeamShoots) || 120,
+      awardText: newTeamAward || 'Visionary Team Master',
+    });
+
+    if (success) {
+      setTeamSuccessMsg(`✨ Team Member "${newTeamName}" with photo created and added live to Visionary Team section!`);
+      setNewTeamName('');
+      setNewTeamPhone('+91 98765 ');
+      setNewTeamEmail('');
+      setNewTeamBio('');
+      setNewTeamId(`ICL-TEAM-${100 + teamMembers.length + 2}`);
+    }
+    setCreatingTeam(false);
+  };
+
+  // Start Edit Existing Member
+  const handleStartEditMember = (member: TeamMember) => {
+    setEditingMember(member);
+    setEditMemberAvatar(member.avatar || '');
+    setEditMemberName(member.name);
+    setEditMemberRole(member.role);
+    setEditMemberPhone(member.phone);
+    setEditMemberBio(member.bio || '');
+    setEditMemberAward(member.awardText || '');
+  };
+
+  // Save Edited Team Member
+  const handleSaveMemberEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingMember) return;
+
+    setSavingMemberEdit(true);
+    const updated: TeamMember = {
+      ...editingMember,
+      avatar: editMemberAvatar || editingMember.avatar,
+      name: editMemberName,
+      role: editMemberRole,
+      phone: editMemberPhone,
+      bio: editMemberBio,
+      awardText: editMemberAward,
+    };
+
+    if (onUpdateTeamMember) {
+      await onUpdateTeamMember(updated);
+    } else {
+      await onAddTeamMember(updated);
+    }
+
+    setSavingMemberEdit(false);
+    setEditingMember(null);
+  };
+
+  // Upload Video Reel
+  const handleCreateReel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reelTitle || uploadingReel) return;
+
+    setUploadingReel(true);
+    setReelSuccessMsg('');
+
+    let finalVideoUrl = reelVideoUrl || '';
+    if (finalVideoUrl.startsWith('blob:') || finalVideoUrl.startsWith('data:') || finalVideoUrl.length > 200000) {
+      finalVideoUrl = '';
+    }
+
+    const defaultAudio = 'https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3';
+    let finalAudioUrl = reelAudioUrl || '';
+    if (finalAudioUrl.startsWith('blob:') || finalAudioUrl.startsWith('data:') || finalAudioUrl.length > 200000) {
+      finalAudioUrl = defaultAudio;
+    }
+
+    const success = await onAddReel({
+      title: reelTitle,
+      category: reelCategory || 'Cinematic Showcase',
+      coverImage: '',
+      audioUrl: finalAudioUrl || 'https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3',
+      videoUrl: finalVideoUrl,
+      tags: reelTags ? reelTags.split(',').map((t) => t.trim()) : ['ICLICKS', 'ShotOniPhone', '4KCinema'],
+      isPinned: reelIsPinned,
+      views: '14.2K',
+      duration: '0:30',
+    });
+
+    if (success) {
+      setReelSuccessMsg(`✨ Video Reel "${reelTitle}" published successfully and live across the website!`);
+      setReelTitle('');
+      setReelAudioUrl('');
+      setReelVideoUrl('');
+      setAudioFileName('');
+      setVideoFileName('');
+      setReelIsPinned(false);
+    }
+    setUploadingReel(false);
+  };
+
+  // Create Package
+  const handleCreatePackage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pkgName || !pkgPrice) return;
+
+    setCreatingPkg(true);
+    const success = await onAddPackage({
+      name: pkgName,
+      category: pkgCategory,
+      basePrice: Number(pkgPrice),
+      description: pkgDesc || 'Custom ICLICKS production package',
+      features: pkgFeatures.split('\n').filter(Boolean),
+      status: 'Active',
+    });
+
+    if (success) {
+      setPkgName('');
+      setPkgPrice('125000');
+      setPkgDesc('');
+    }
+    setCreatingPkg(false);
+  };
+
+  // Assign Slot
+  const handleAssignSlotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedBookingId) return;
+
+    setAssigningSlot(true);
+    const success = await onAssignBooking({
+      bookingId: selectedBookingId,
+      teamMemberId: assignTeamMemberId,
+      slotTime: assignSlotTime,
+      equipment: assignEquipment,
+      notes: assignNotes,
+    });
+
+    if (success) {
+      setSelectedBookingId(null);
+    }
+    setAssigningSlot(false);
+  };
+
+  // Logo File Upload Handler
+  const handleLogoFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 4 * 1024 * 1024) {
+        alert('Image file size should be under 4MB');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setLocalSocials((prev) => ({
+          ...prev,
+          customLogoUrl: reader.result as string,
+        }));
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  // Save Socials & Branding Logo
+  const handleSaveSocials = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingSocials(true);
+    setSocialsSuccessMsg('');
+
+    const success = await onUpdateSocials(localSocials);
+    if (success) {
+      setSocialsSuccessMsg('Website Top Logo & Social Media profiles saved to Firebase and auto-synced live!');
+    }
+    setSavingSocials(false);
+  };
+
+  const playAudioTrack = (url: string) => {
+    if (previewAudioUrl === url && isPlayingAudio) {
+      audioRef.current?.pause();
+      setIsPlayingAudio(false);
+    } else {
+      setPreviewAudioUrl(url);
+      setIsPlayingAudio(true);
+      if (audioRef.current) {
+        audioRef.current.src = url;
+        audioRef.current.play().catch((e) => console.log('Audio play error:', e));
+      }
+    }
+  };
+
+  return (
+    <div className="py-24 px-5 md:px-12 bg-[#0A0A0A] min-h-screen text-white relative z-10">
+      <audio ref={audioRef} onEnded={() => setIsPlayingAudio(false)} />
+
+      <div className="max-w-7xl mx-auto">
+        {/* Command Center Top Bar */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10 pb-6 border-b border-neutral-800">
+          <div className="flex items-center gap-4">
+            <div className="px-3 py-1 rounded-xl bg-black border border-neutral-800 shadow-[0_0_20px_rgba(0,203,254,0.18)] flex items-center justify-center overflow-hidden shrink-0">
+              <img
+                src="/assets/aistudio/WhatsApp_Image_2026-11-28_at_4.14.50_PM_6b28f81b.jpeg"
+                alt="iCLICKS — CAPTURE CORRECT CREATE"
+                className="h-20 w-auto object-contain -my-3.5 select-none"
+              />
+            </div>
+            <div>
+              <span className="text-xs font-sans text-[#00cbfe] font-semibold">
+                Studio Management
+              </span>
+              <h1 className="text-2xl md:text-3xl font-extrabold font-heading">
+                Admin Command Center
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              onClick={onLogoutAdmin}
+              className="px-4 py-2 bg-neutral-900 hover:bg-red-950/80 text-neutral-300 hover:text-red-400 rounded-xl border border-neutral-800 font-mono text-xs uppercase transition-all"
+            >
+              Sign Out (Admin)
+            </button>
+          </div>
+        </div>
+
+        {/* Navigation Tabs Bar */}
+        <div className="flex flex-wrap items-center gap-2 bg-neutral-950 p-2 rounded-2xl border border-neutral-800 font-mono text-xs mb-8 shadow-lg">
+          <button
+            onClick={() => setActiveTab('overview')}
+            className={`px-4 py-2 rounded-xl transition-all ${
+              activeTab === 'overview' ? 'bg-[#00cbfe] text-black font-bold shadow-[0_0_15px_rgba(0,203,254,0.3)]' : 'text-neutral-400 hover:text-white'
+            }`}
+          >
+            Overview
+          </button>
+          <button
+            onClick={() => setActiveTab('team-mgmt')}
+            className={`px-4 py-2 rounded-xl transition-all flex items-center gap-1.5 ${
+              activeTab === 'team-mgmt' ? 'bg-[#00cbfe] text-black font-bold shadow-[0_0_15px_rgba(0,203,254,0.3)]' : 'text-neutral-400 hover:text-white'
+            }`}
+          >
+            <Users size={14} /> Team Members ({teamMembers.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('socials')}
+            className={`px-4 py-2 rounded-xl transition-all flex items-center gap-1.5 ${
+              activeTab === 'socials' ? 'bg-[#00cbfe] text-black font-bold shadow-[0_0_15px_rgba(0,203,254,0.3)]' : 'text-neutral-400 hover:text-white'
+            }`}
+          >
+            <Share2 size={14} /> Socials & Contact
+          </button>
+          <button
+            onClick={() => setActiveTab('form-studio')}
+            className={`px-4 py-2 rounded-xl transition-all ${
+              activeTab === 'form-studio' ? 'bg-[#00cbfe] text-black font-bold shadow-[0_0_15px_rgba(0,203,254,0.3)]' : 'text-neutral-400 hover:text-white'
+            }`}
+          >
+            Form Studio
+          </button>
+          <button
+            onClick={() => setActiveTab('reels')}
+            className={`px-4 py-2 rounded-xl transition-all ${
+              activeTab === 'reels' ? 'bg-[#00cbfe] text-black font-bold shadow-[0_0_15px_rgba(0,203,254,0.3)]' : 'text-neutral-400 hover:text-white'
+            }`}
+          >
+            Reels & MP3s ({reels.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('packages')}
+            className={`px-4 py-2 rounded-xl transition-all ${
+              activeTab === 'packages' ? 'bg-[#00cbfe] text-black font-bold shadow-[0_0_15px_rgba(0,203,254,0.3)]' : 'text-neutral-400 hover:text-white'
+            }`}
+          >
+            Packages ({packages.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('why-us')}
+            className={`px-4 py-2 rounded-xl transition-all flex items-center gap-1.5 ${
+              activeTab === 'why-us' ? 'bg-[#00cbfe] text-black font-bold shadow-[0_0_15px_rgba(0,203,254,0.3)]' : 'text-neutral-400 hover:text-white'
+            }`}
+          >
+            <ShieldCheck size={14} /> Why Choose Us ({whyChoosePillars.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('reviews')}
+            className={`px-4 py-2 rounded-xl transition-all flex items-center gap-1.5 ${
+              activeTab === 'reviews' ? 'bg-[#00cbfe] text-black font-bold shadow-[0_0_15px_rgba(0,203,254,0.3)]' : 'text-neutral-400 hover:text-white'
+            }`}
+          >
+            <Star size={14} /> Reviews ({clientReviews.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('bookings')}
+            className={`px-4 py-2 rounded-xl transition-all ${
+              activeTab === 'bookings' ? 'bg-[#00cbfe] text-black font-bold shadow-[0_0_15px_rgba(0,203,254,0.3)]' : 'text-neutral-400 hover:text-white'
+            }`}
+          >
+            Bookings ({bookings.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('assigned-slots')}
+            className={`px-4 py-2 rounded-xl transition-all flex items-center gap-1.5 ${
+              activeTab === 'assigned-slots' ? 'bg-[#00cbfe] text-black font-bold shadow-[0_0_15px_rgba(0,203,254,0.3)]' : 'text-neutral-400 hover:text-white'
+            }`}
+          >
+            <Clock size={14} /> Assigned Slots ({slots.length})
+          </button>
+        </div>
+
+        {/* OVERVIEW TAB */}
+        {activeTab === 'overview' && (
+          <div className="space-y-8 animate-fade-in">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
+              <div className="bg-[#121212] border border-[#00cbfe]/20 rounded-2xl p-6 shadow-xl">
+                <span className="text-[10px] font-mono text-[#00cbfe] uppercase tracking-widest block mb-1">
+                  Active Bookings
+                </span>
+                <h3 className="text-3xl font-bold font-['Sora'] text-white">{bookings.length}</h3>
+                <p className="text-xs font-mono text-[#00cbfe] mt-2">Auto-synced with Firestore</p>
+              </div>
+
+              <div className="bg-[#121212] border border-[#00cbfe]/20 rounded-2xl p-6 shadow-xl">
+                <span className="text-[10px] font-mono text-[#00cbfe] uppercase tracking-widest block mb-1">
+                  Assigned Slots
+                </span>
+                <h3 className="text-3xl font-bold font-['Sora'] text-emerald-400">{slots.length}</h3>
+                <p className="text-xs font-mono text-emerald-400 mt-2">Dispatched to Team Crews</p>
+              </div>
+
+              <div className="bg-[#121212] border border-[#00cbfe]/20 rounded-2xl p-6 shadow-xl">
+                <span className="text-[10px] font-mono text-[#00cbfe] uppercase tracking-widest block mb-1">
+                  Team Members
+                </span>
+                <h3 className="text-3xl font-bold font-['Sora'] text-white">{teamMembers.length}</h3>
+                <p className="text-xs font-mono text-neutral-400 mt-2">With SMS OTP Password Reset</p>
+              </div>
+
+              <div className="bg-[#121212] border border-[#00cbfe]/20 rounded-2xl p-6 shadow-xl">
+                <span className="text-[10px] font-mono text-[#00cbfe] uppercase tracking-widest block mb-1">
+                  Reels & Audio Tracks
+                </span>
+                <h3 className="text-3xl font-bold font-['Sora'] text-white">{reels.length}</h3>
+                <p className="text-xs font-mono text-neutral-400 mt-2">Custom MP3 Audio Teasers</p>
+              </div>
+
+              <div className="bg-[#121212] border border-[#00cbfe]/20 rounded-2xl p-6 shadow-xl">
+                <span className="text-[10px] font-mono text-[#00cbfe] uppercase tracking-widest block mb-1">
+                  Client Reviews
+                </span>
+                <h3 className="text-3xl font-bold font-['Sora'] text-white tabular-nums">{clientReviews.length}</h3>
+                <p className="text-xs font-mono text-neutral-400 mt-2">
+                  {clientReviews.filter((r) => r.isPublished !== false).length} Live Testimonials
+                </p>
+              </div>
+            </div>
+
+            {/* Quick Actions Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="bg-[#121212] border border-neutral-800 rounded-2xl p-6 hover:border-[#00cbfe]/50 transition-all">
+                <Users className="text-[#00cbfe] mb-3" size={28} />
+                <h4 className="text-lg font-bold font-['Sora'] text-white mb-2">Create Team Member IDs</h4>
+                <p className="text-xs text-neutral-400 mb-4 font-sans">
+                  Create team user accounts with linked mobile phone numbers for password resets via SMS OTP.
+                </p>
+                <button
+                  onClick={() => setActiveTab('team-mgmt')}
+                  className="px-4 py-2 bg-neutral-900 hover:bg-[#00cbfe] hover:text-black text-xs font-mono uppercase rounded-xl border border-neutral-700 transition-all"
+                >
+                  Manage Team Members →
+                </button>
+              </div>
+
+              <div className="bg-[#121212] border border-neutral-800 rounded-2xl p-6 hover:border-[#00cbfe]/50 transition-all">
+                <Share2 className="text-[#00cbfe] mb-3" size={28} />
+                <h4 className="text-lg font-bold font-['Sora'] text-white mb-2">Social Profiles & Contact</h4>
+                <p className="text-xs text-neutral-400 mb-4 font-sans">
+                  Update Instagram, YouTube, Facebook, WhatsApp links & phone contacts live on the website.
+                </p>
+                <button
+                  onClick={() => setActiveTab('socials')}
+                  className="px-4 py-2 bg-neutral-900 hover:bg-[#00cbfe] hover:text-black text-xs font-mono uppercase rounded-xl border border-neutral-700 transition-all"
+                >
+                  Configure Socials →
+                </button>
+              </div>
+
+              <div className="bg-[#121212] border border-neutral-800 rounded-2xl p-6 hover:border-[#00cbfe]/50 transition-all">
+                <UserCheck className="text-[#00cbfe] mb-3" size={28} />
+                <h4 className="text-lg font-bold font-['Sora'] text-white mb-2">Dispatch Client Slots</h4>
+                <p className="text-xs text-neutral-400 mb-4 font-sans">
+                  Assign incoming bookings directly to team member slot timing schedules with equipment notes.
+                </p>
+                <button
+                  onClick={() => setActiveTab('bookings')}
+                  className="px-4 py-2 bg-neutral-900 hover:bg-[#00cbfe] hover:text-black text-xs font-mono uppercase rounded-xl border border-neutral-700 transition-all"
+                >
+                  Manage Bookings →
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TEAM MEMBERS MANAGEMENT TAB */}
+        {activeTab === 'team-mgmt' && (
+          <div className="space-y-8 animate-fade-in">
+            {/* Create Team Member Form */}
+            <div className="bg-[#121212] border border-[#00cbfe]/30 rounded-2xl p-8 shadow-xl">
+              <h3 className="text-xl font-bold font-['Sora'] text-white mb-6 flex items-center gap-2">
+                <Users className="text-[#00cbfe]" /> Create New Team Member Account
+              </h3>
+
+              {teamSuccessMsg && (
+                <div className="mb-6 p-4 bg-emerald-950/80 border border-emerald-500/50 text-emerald-200 text-xs font-mono rounded-xl flex items-center gap-2">
+                  <CheckCircle2 size={16} className="text-emerald-400" /> {teamSuccessMsg}
+                </div>
+              )}
+
+              <form onSubmit={handleCreateTeamMember} className="space-y-6">
+                {/* Photo Upload & Preview Section */}
+                <div className="bg-neutral-900/90 border border-[#00cbfe]/30 p-5 rounded-2xl flex flex-col md:flex-row items-center gap-6">
+                  <div className="relative group shrink-0">
+                    <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl border-2 border-[#00cbfe] bg-neutral-950 flex items-center justify-center text-[#00cbfe] font-heading font-black text-2xl">
+                      {newTeamName ? newTeamName.slice(0, 2).toUpperCase() : <Users size={28} />}
+                    </div>
+                    <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 bg-[#00cbfe] text-black text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider shrink-0 shadow-md">
+                      PREVIEW
+                    </div>
+                  </div>
+
+                  <div className="flex-1 space-y-3 w-full">
+                    <label className="block text-xs font-mono font-extrabold text-[#00cbfe] uppercase tracking-wider">
+                      MEMBER PROFILE AVATAR (OPTIONAL)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Optional avatar URL"
+                      value={newTeamAvatar}
+                      onChange={(e) => setNewTeamAvatar(e.target.value)}
+                      className="w-full bg-neutral-950 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-xs text-white outline-none font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5 font-mono text-xs">
+                  <div>
+                    <label className="block text-[#00cbfe] mb-1 font-bold">TEAM USER ID *</label>
+                    <input
+                      type="text"
+                      required
+                      value={newTeamId}
+                      onChange={(e) => setNewTeamId(e.target.value)}
+                      placeholder="e.g. ICL-TEAM-101"
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1">FULL NAME *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Arjun Verma"
+                      value={newTeamName}
+                      onChange={(e) => setNewTeamName(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1">ROLE / DESIGNATION</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Lead Director of Photography"
+                      value={newTeamRole}
+                      onChange={(e) => setNewTeamRole(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[#00cbfe] mb-1 font-bold">MOBILE PHONE (SMS LOGIN) *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="+91 98765 43210"
+                      value={newTeamPhone}
+                      onChange={(e) => setNewTeamPhone(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1">PASSWORD / ACCESS KEY *</label>
+                    <input
+                      type="text"
+                      required
+                      value={newTeamPass}
+                      onChange={(e) => setNewTeamPass(e.target.value)}
+                      placeholder="iclicks@123"
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1">EMAIL ADDRESS</label>
+                    <input
+                      type="email"
+                      placeholder="arjun@iclicks.studio"
+                      value={newTeamEmail}
+                      onChange={(e) => setNewTeamEmail(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1">YEARS OF EXPERIENCE</label>
+                    <input
+                      type="number"
+                      placeholder="e.g. 6"
+                      value={newTeamExp}
+                      onChange={(e) => setNewTeamExp(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1">COMPLETED SHOOTS</label>
+                    <input
+                      type="number"
+                      placeholder="e.g. 140"
+                      value={newTeamShoots}
+                      onChange={(e) => setNewTeamShoots(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1">AWARD / BADGE TEXT</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Senior Cinematic Master"
+                      value={newTeamAward}
+                      onChange={(e) => setNewTeamAward(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="font-mono text-xs">
+                  <label className="block text-neutral-300 mb-1">VISIONARY BIO & BACKGROUND DESCRIPTION</label>
+                  <textarea
+                    rows={2}
+                    placeholder="Brief description for the Visionary Team section..."
+                    value={newTeamBio}
+                    onChange={(e) => setNewTeamBio(e.target.value)}
+                    className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={creatingTeam}
+                  className="px-6 py-3 bg-[#00cbfe] hover:bg-sky-400 text-black font-['Sora'] font-bold text-xs uppercase tracking-widest rounded-xl transition-all shadow-md flex items-center gap-2"
+                >
+                  <Plus size={14} /> {creatingTeam ? 'CREATING...' : 'CREATE TEAM MEMBER WITH PHOTO'}
+                </button>
+              </form>
+            </div>
+
+            {/* Team Members List Table */}
+            <div className="bg-[#121212] border border-neutral-800 rounded-2xl p-6 overflow-x-auto">
+              <h4 className="text-sm font-mono text-[#00cbfe] uppercase font-bold mb-4 flex items-center gap-2">
+                <Users size={16} /> Active Team Members & Visionary Profiles in Firebase Database:
+              </h4>
+
+              <table className="w-full text-left font-mono text-xs">
+                <thead className="border-b border-neutral-800 text-neutral-400">
+                  <tr>
+                    <th className="pb-3 uppercase">PHOTO</th>
+                    <th className="pb-3 uppercase">USER ID</th>
+                    <th className="pb-3 uppercase">MEMBER NAME</th>
+                    <th className="pb-3 uppercase">ROLE</th>
+                    <th className="pb-3 uppercase">MOBILE (SMS)</th>
+                    <th className="pb-3 uppercase">KEY</th>
+                    <th className="pb-3 uppercase text-right">ACTION</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-800">
+                  {teamMembers.map((m) => (
+                    <tr key={m.id} className="hover:bg-neutral-900/50">
+                      <td className="py-3">
+                        <div className="w-10 h-10 rounded-xl border border-[#00cbfe]/60 bg-neutral-900 flex items-center justify-center text-[#00cbfe] font-heading font-bold text-xs">
+                          {m.name.slice(0, 2).toUpperCase()}
+                        </div>
+                      </td>
+                      <td className="py-3.5 font-bold text-[#00cbfe]">{m.id}</td>
+                      <td className="py-3.5 font-bold text-white">{m.name}</td>
+                      <td className="py-3.5 text-neutral-300">{m.role}</td>
+                      <td className="py-3.5 text-neutral-300">{m.phone}</td>
+                      <td className="py-3.5 text-neutral-400">•••• ({m.accessKey})</td>
+                      <td className="py-3.5 text-right flex items-center justify-end gap-2">
+                        <button
+                          onClick={() => handleStartEditMember(m)}
+                          className="px-2.5 py-1.5 bg-[#00cbfe]/20 hover:bg-[#00cbfe] text-[#00cbfe] hover:text-black font-bold rounded-lg transition-all flex items-center gap-1"
+                          title="Edit Photo & Profile"
+                        >
+                          <Edit3 size={13} /> Edit
+                        </button>
+                        <button
+                          onClick={() => onDeleteTeamMember(m.id)}
+                          className="p-1.5 bg-neutral-900 hover:bg-red-950 text-neutral-400 hover:text-red-400 rounded-lg transition-all"
+                          title="Delete Member"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* EDIT TEAM MEMBER MODAL */}
+            {editingMember && (
+              <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+                <div className="bg-[#121212] border-2 border-[#00cbfe] rounded-3xl p-6 sm:p-8 max-w-xl w-full text-white shadow-2xl relative space-y-6">
+                  <div className="flex items-center justify-between border-b border-neutral-800 pb-4">
+                    <h3 className="text-lg font-bold font-['Sora'] text-[#00cbfe] flex items-center gap-2">
+                      <Edit3 size={18} /> Edit Profile & Upload Photo: {editingMember.name}
+                    </h3>
+                    <button
+                      onClick={() => setEditingMember(null)}
+                      className="text-neutral-400 hover:text-white text-lg font-bold px-2"
+                    >
+                      ✕
+                    </button>
+                  </div>
+
+                  <form onSubmit={handleSaveMemberEdit} className="space-y-4 font-mono text-xs">
+                    {/* Profile badge preview */}
+                    <div className="flex items-center gap-4 bg-neutral-900 p-4 rounded-2xl border border-neutral-800">
+                      <div className="w-16 h-16 rounded-xl border border-[#00cbfe] bg-neutral-950 flex items-center justify-center text-[#00cbfe] font-heading font-bold text-lg">
+                        {editingMember.name.slice(0, 2).toUpperCase()}
+                      </div>
+                      <div className="flex-1 space-y-1">
+                        <span className="block text-[#00cbfe] font-bold">{editingMember.name}</span>
+                        <span className="text-[11px] text-neutral-400">Text-only profile mode active</span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-neutral-300 mb-1">IMAGE URL</label>
+                      <input
+                        type="text"
+                        value={editMemberAvatar}
+                        onChange={(e) => setEditMemberAvatar(e.target.value)}
+                        className="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-2 text-white outline-none focus:border-[#00cbfe]"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-neutral-300 mb-1">FULL NAME</label>
+                        <input
+                          type="text"
+                          value={editMemberName}
+                          onChange={(e) => setEditMemberName(e.target.value)}
+                          className="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-2 text-white outline-none focus:border-[#00cbfe]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-neutral-300 mb-1">ROLE / DESIGNATION</label>
+                        <input
+                          type="text"
+                          value={editMemberRole}
+                          onChange={(e) => setEditMemberRole(e.target.value)}
+                          className="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-2 text-white outline-none focus:border-[#00cbfe]"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-neutral-300 mb-1">MOBILE PHONE</label>
+                      <input
+                        type="text"
+                        value={editMemberPhone}
+                        onChange={(e) => setEditMemberPhone(e.target.value)}
+                        className="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-2 text-white outline-none focus:border-[#00cbfe]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-neutral-300 mb-1">VISIONARY BIO</label>
+                      <textarea
+                        rows={2}
+                        value={editMemberBio}
+                        onChange={(e) => setEditMemberBio(e.target.value)}
+                        className="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-2 text-white outline-none focus:border-[#00cbfe]"
+                      />
+                    </div>
+
+                    <div className="flex justify-end gap-3 pt-3 border-t border-neutral-800">
+                      <button
+                        type="button"
+                        onClick={() => setEditingMember(null)}
+                        className="px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-white font-bold rounded-xl"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={savingMemberEdit}
+                        className="px-5 py-2 bg-[#00cbfe] hover:bg-sky-400 text-black font-bold rounded-xl"
+                      >
+                        {savingMemberEdit ? 'Saving...' : 'Save Profile & Photo Updates'}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* SOCIALS & CONTACT SETTINGS TAB */}
+        {activeTab === 'socials' && (
+          <div className="space-y-8 animate-fade-in">
+            <div className="bg-[#121212] border border-[#00cbfe]/30 rounded-2xl p-8 shadow-xl">
+              <h3 className="text-xl font-bold font-['Sora'] text-white mb-2 flex items-center gap-2">
+                <Share2 className="text-[#00cbfe]" /> Website Branding, Top Logo & Social Media Profiles
+              </h3>
+              <p className="text-xs text-neutral-400 font-sans mb-6">
+                Change the top website logo and configure official social media links. Updating syncs automatically live to Header and Footer across the website!
+              </p>
+
+              {socialsSuccessMsg && (
+                <div className="mb-6 p-4 bg-emerald-950/80 border border-emerald-500/50 text-emerald-200 text-xs font-mono rounded-xl flex items-center gap-2">
+                  <CheckCircle2 size={16} className="text-emerald-400" /> {socialsSuccessMsg}
+                </div>
+              )}
+
+              <form onSubmit={handleSaveSocials} className="space-y-6 font-mono text-xs">
+                {/* WEBSITE TOP LOGO CUSTOMIZATION BOX */}
+                <div className="bg-[#0A0A0A] border-2 border-[#00cbfe]/40 rounded-2xl p-6 shadow-[0_0_30px_rgba(0,203,254,0.15)]">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4 pb-4 border-b border-neutral-800">
+                    <div>
+                      <span className="text-[10px] text-[#00cbfe] font-bold uppercase tracking-widest block mb-1">
+                        🎨 BRANDING & HEADER CONTROL
+                      </span>
+                      <h4 className="text-lg font-bold font-['Sora'] text-white flex items-center gap-2">
+                        <Image className="text-[#00cbfe]" size={20} /> Change Top Website Logo
+                      </h4>
+                      <p className="text-xs text-neutral-400 font-sans mt-0.5">
+                        Upload a custom image file or paste an image URL to replace the website top header logo.
+                      </p>
+                    </div>
+
+                    {/* LIVE PREVIEW BOX */}
+                    <div className="bg-neutral-900 border border-neutral-800 p-3 rounded-xl flex flex-col items-center justify-center shrink-0 min-w-[200px]">
+                      <span className="text-[9px] text-neutral-500 uppercase tracking-widest block mb-1">Live Header Preview</span>
+                      <IClicksLogo size="md" customLogoUrl={localSocials.customLogoUrl} />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-[#00cbfe] font-bold mb-1.5 flex items-center gap-1.5">
+                        <Upload size={14} /> UPLOAD LOGO IMAGE FILE
+                      </label>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleLogoFileUpload}
+                        className="w-full text-xs text-neutral-300 bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl p-2 outline-none cursor-pointer file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-[#00cbfe] file:text-black hover:file:bg-sky-400"
+                      />
+                      <span className="text-[10px] text-neutral-500 mt-1 block">Supports PNG, SVG, JPG, WEBP (Max 4MB)</span>
+                    </div>
+
+                    <div>
+                      <label className="block text-neutral-300 font-bold mb-1.5">
+                        OR ENTER LOGO IMAGE URL
+                      </label>
+                      <input
+                        type="url"
+                        value={localSocials.customLogoUrl || ''}
+                        onChange={(e) => setLocalSocials({ ...localSocials, customLogoUrl: e.target.value })}
+                        placeholder="https://example.com/my-studio-logo.png"
+                        className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                      />
+                      <span className="text-[10px] text-neutral-500 mt-1 block">Paste hosted image URL directly</span>
+                    </div>
+                  </div>
+
+                  {localSocials.customLogoUrl && (
+                    <div className="mt-4 pt-3 border-t border-neutral-800 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setLocalSocials({ ...localSocials, customLogoUrl: '' })}
+                        className="text-xs text-red-400 hover:text-red-300 font-bold underline transition-colors"
+                      >
+                        Reset to Default Vector Metallic Logo
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-neutral-300 mb-1 flex items-center gap-1.5">
+                      <Instagram size={14} className="text-[#00cbfe]" /> INSTAGRAM PROFILE URL
+                    </label>
+                    <input
+                      type="url"
+                      value={localSocials.instagram}
+                      onChange={(e) => setLocalSocials({ ...localSocials, instagram: e.target.value })}
+                      placeholder="https://instagram.com/iclicks.studio"
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1 flex items-center gap-1.5">
+                      <Youtube size={14} className="text-red-500" /> YOUTUBE CHANNEL URL
+                    </label>
+                    <input
+                      type="url"
+                      value={localSocials.youtube}
+                      onChange={(e) => setLocalSocials({ ...localSocials, youtube: e.target.value })}
+                      placeholder="https://youtube.com/@iclicksstudio"
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1 flex items-center gap-1.5">
+                      <Facebook size={14} className="text-blue-500" /> FACEBOOK PAGE URL
+                    </label>
+                    <input
+                      type="url"
+                      value={localSocials.facebook}
+                      onChange={(e) => setLocalSocials({ ...localSocials, facebook: e.target.value })}
+                      placeholder="https://facebook.com/iclicksstudio"
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+
+                {/* WHATSAPP BOT & HANDLER DISPATCH CONTROL CARD */}
+                <div className="bg-[#0A0A0A] border-2 border-emerald-500/40 rounded-2xl p-6 shadow-[0_0_30px_rgba(16,185,129,0.15)] col-span-1 md:col-span-2">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4 pb-4 border-b border-neutral-800">
+                    <div>
+                      <span className="text-[10px] text-emerald-400 font-bold uppercase tracking-widest block mb-1">
+                        💬 WHATSAPP BOT & PERSON ROUTING
+                      </span>
+                      <h4 className="text-lg font-bold font-['Sora'] text-white flex items-center gap-2">
+                        <MessageCircle className="text-emerald-400" size={20} /> Manage WhatsApp Bot / Person Redirection
+                      </h4>
+                      <p className="text-xs text-neutral-400 font-sans mt-0.5">
+                        Configure which specific WhatsApp bot, AI assistant, or team director customer inquiries redirect to when clicking the floating chat button.
+                      </p>
+                    </div>
+
+                    {/* PRESET ROUTING QUICK BUTTONS */}
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLocalSocials({
+                            ...localSocials,
+                            whatsappContactName: 'ICLICKS AI Auto-Assistant Bot',
+                            whatsappContactType: 'Bot / AI Assistant',
+                            whatsappGreeting: 'Hello AI Assistant! I want to check package rates and shoot availability for my event.',
+                          })
+                        }
+                        className="px-2.5 py-1.5 bg-emerald-950/80 text-emerald-300 border border-emerald-500/30 rounded-lg text-[10px] font-mono font-bold hover:bg-emerald-500 hover:text-black transition-all flex items-center gap-1"
+                      >
+                        🤖 Preset: AI Auto-Bot
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLocalSocials({
+                            ...localSocials,
+                            whatsappContactName: 'Studio Director',
+                            whatsappContactType: 'Studio Director',
+                            whatsappGreeting: 'Hello Studio Director! I would like to schedule a personal cinematic consultation.',
+                          })
+                        }
+                        className="px-2.5 py-1.5 bg-neutral-900 text-[#00cbfe] border border-[#00cbfe]/30 rounded-lg text-[10px] font-mono font-bold hover:bg-[#00cbfe] hover:text-black transition-all flex items-center gap-1"
+                      >
+                        👤 Preset: Studio Director
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLocalSocials({
+                            ...localSocials,
+                            whatsappContactName: 'ICLICKS Bookings & Dispatch Desk',
+                            whatsappContactType: 'Customer Support',
+                            whatsappGreeting: 'Hello Support Desk! I have a question regarding my booking reservation.',
+                          })
+                        }
+                        className="px-2.5 py-1.5 bg-neutral-900 text-amber-300 border border-amber-500/30 rounded-lg text-[10px] font-mono font-bold hover:bg-amber-400 hover:text-black transition-all flex items-center gap-1"
+                      >
+                        📞 Preset: Support Desk
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                    <div>
+                      <label className="block text-emerald-400 font-bold mb-1.5 flex items-center gap-1.5">
+                        <MessageCircle size={14} /> WHATSAPP PHONE NUMBER / LINK *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={localSocials.whatsapp}
+                        onChange={(e) => setLocalSocials({ ...localSocials, whatsapp: e.target.value })}
+                        placeholder="+919876543210"
+                        className="w-full bg-neutral-900 border border-neutral-800 focus:border-emerald-400 rounded-xl px-4 py-2.5 text-white outline-none"
+                      />
+                      <span className="text-[10px] text-neutral-500 mt-1 block">Includes country code (e.g. +91)</span>
+                    </div>
+
+                    <div>
+                      <label className="block text-neutral-300 font-bold mb-1.5">
+                        ASSIGNED CONTACT / BOT NAME *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={localSocials.whatsappContactName || ''}
+                        onChange={(e) => setLocalSocials({ ...localSocials, whatsappContactName: e.target.value })}
+                        placeholder="e.g. Studio Director or AI Bot"
+                        className="w-full bg-neutral-900 border border-neutral-800 focus:border-emerald-400 rounded-xl px-4 py-2.5 text-white outline-none"
+                      />
+                      <span className="text-[10px] text-neutral-500 mt-1 block">Displayed on chat floating badge</span>
+                    </div>
+
+                    <div>
+                      <label className="block text-neutral-300 font-bold mb-1.5">
+                        RECIPIENT TYPE / ROLE
+                      </label>
+                      <select
+                        value={localSocials.whatsappContactType || 'Studio Director'}
+                        onChange={(e) => setLocalSocials({ ...localSocials, whatsappContactType: e.target.value as any })}
+                        className="w-full bg-neutral-900 border border-neutral-800 focus:border-emerald-400 rounded-xl px-4 py-2.5 text-white outline-none"
+                      >
+                        <option value="Bot / AI Assistant">🤖 Bot / AI Assistant</option>
+                        <option value="Studio Director">👤 Studio Director</option>
+                        <option value="Lead Cinematographer">🎬 Lead Cinematographer</option>
+                        <option value="Customer Support">📞 Customer Support</option>
+                      </select>
+                      <span className="text-[10px] text-neutral-500 mt-1 block">Role shown to customer before redirect</span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 font-bold mb-1.5">
+                      DEFAULT PRE-FILLED CUSTOMER GREETING TEMPLATE
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={localSocials.whatsappGreeting || ''}
+                      onChange={(e) => setLocalSocials({ ...localSocials, whatsappGreeting: e.target.value })}
+                      placeholder="Hello ICLICKS Studio! I would like to inquire about your 4K cinema coverage..."
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-emerald-400 rounded-xl p-3 text-white outline-none font-sans"
+                    />
+                    <span className="text-[10px] text-neutral-500 mt-1 block">
+                      Auto-populates in WhatsApp message box when client clicks the chat button.
+                    </span>
+                  </div>
+
+                  <div className="mt-4 pt-4 border-t border-emerald-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] font-mono">
+                    <span className="text-emerald-300">
+                      New Booking Alerts Recipient: <strong>{localSocials.whatsapp || 'Not set'}</strong>
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-neutral-900 border border-emerald-500/30 text-emerald-400">
+                      Mode: {whatsappServerStatus?.provider || 'WhatsApp Direct (1-Click Link)'}
+                    </span>
+                  </div>
+                </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1 flex items-center gap-1.5">
+                      <Twitter size={14} className="text-sky-400" /> TWITTER / X URL
+                    </label>
+                    <input
+                      type="url"
+                      value={localSocials.twitter}
+                      onChange={(e) => setLocalSocials({ ...localSocials, twitter: e.target.value })}
+                      placeholder="https://x.com/iclicksstudio"
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1 flex items-center gap-1.5">
+                      <Linkedin size={14} className="text-blue-400" /> LINKEDIN URL
+                    </label>
+                    <input
+                      type="url"
+                      value={localSocials.linkedin}
+                      onChange={(e) => setLocalSocials({ ...localSocials, linkedin: e.target.value })}
+                      placeholder="https://linkedin.com/company/iclicksstudio"
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1 flex items-center gap-1.5">
+                      <Phone size={14} className="text-[#00cbfe]" /> STUDIO CONTACT NUMBER
+                    </label>
+                    <input
+                      type="text"
+                      value={localSocials.phone}
+                      onChange={(e) => setLocalSocials({ ...localSocials, phone: e.target.value })}
+                      placeholder="+91 98765 43210"
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1 flex items-center gap-1.5">
+                      <Mail size={14} className="text-[#00cbfe]" /> OFFICIAL EMAIL ADDRESS
+                    </label>
+                    <input
+                      type="email"
+                      value={localSocials.email}
+                      onChange={(e) => setLocalSocials({ ...localSocials, email: e.target.value })}
+                      placeholder="bookings@iclicks.studio"
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-neutral-300 mb-1 flex items-center gap-1.5">
+                    <MapPin size={14} className="text-[#00cbfe]" /> MAIN STUDIO HEADQUARTERS ADDRESS
+                  </label>
+                  <input
+                    type="text"
+                    value={localSocials.address}
+                    onChange={(e) => setLocalSocials({ ...localSocials, address: e.target.value })}
+                    placeholder="ICLICKS Creative Studios, Hill Road, Bandra West, Mumbai, Maharashtra 400050"
+                    className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                  />
+                </div>
+
+                {/* MAJOR STUDIO HUBS EDITABLE MANAGEMENT CARD */}
+                <div className="bg-[#0A0A0A] border-2 border-[#00cbfe]/40 rounded-2xl p-6 shadow-[0_0_30px_rgba(0,203,254,0.15)]">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4 pb-4 border-b border-neutral-800">
+                    <div>
+                      <span className="text-[10px] text-[#00cbfe] font-bold uppercase tracking-widest block mb-1">
+                        📍 FOOTER & WEBSITE LOCATIONS CONTROL
+                      </span>
+                      <h4 className="text-lg font-bold font-['Sora'] text-white flex items-center gap-2">
+                        <MapPin className="text-[#00cbfe]" size={20} /> Major Studio Hubs Management
+                      </h4>
+                      <p className="text-xs text-neutral-400 font-sans mt-0.5">
+                        Add, edit, reorder, or remove Major Studio Hub locations. Changes reflect live on the website footer!
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="px-2.5 py-1 bg-[#00cbfe]/10 border border-[#00cbfe]/30 rounded-lg text-[10px] font-mono text-[#00cbfe] font-bold">
+                        {currentHubs.length} Active Hubs
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleResetHubs}
+                        className="px-3 py-1.5 bg-neutral-900 text-neutral-400 border border-neutral-800 rounded-lg text-[10px] font-mono hover:text-white hover:border-neutral-700 transition-all"
+                      >
+                        Reset Defaults
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* ADD NEW HUB ROW */}
+                  <div className="flex items-center gap-2 mb-4">
+                    <input
+                      type="text"
+                      value={newHubText}
+                      onChange={(e) => setNewHubText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddHub();
+                        }
+                      }}
+                      placeholder="e.g. Goa — Panjim Beachside Lounge"
+                      className="flex-1 bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none text-xs font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddHub}
+                      className="px-4 py-2.5 bg-[#00cbfe] hover:bg-sky-400 text-black font-mono font-bold text-xs uppercase rounded-xl transition-all shrink-0 flex items-center gap-1.5"
+                    >
+                      <Plus size={14} /> Add Studio Hub
+                    </button>
+                  </div>
+
+                  {/* HUBS LIST */}
+                  <div className="space-y-2 max-h-[350px] overflow-y-auto pr-1">
+                    {currentHubs.map((hub, index) => (
+                      <div key={index} className="flex items-center gap-2 bg-neutral-900/80 border border-neutral-800 p-2.5 rounded-xl">
+                        <span className="text-[10px] font-mono text-[#00cbfe] font-bold w-6 text-center">#{index + 1}</span>
+                        <input
+                          type="text"
+                          value={hub}
+                          onChange={(e) => handleUpdateHub(index, e.target.value)}
+                          className="flex-1 bg-neutral-950 border border-neutral-800 focus:border-[#00cbfe] rounded-lg px-3 py-1.5 text-white outline-none font-sans text-xs"
+                        />
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={index === 0}
+                            onClick={() => handleMoveHub(index, 'up')}
+                            className="px-2 py-1 bg-neutral-950 border border-neutral-800 text-neutral-400 hover:text-white disabled:opacity-30 rounded-lg text-xs"
+                            title="Move Up"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            disabled={index === currentHubs.length - 1}
+                            onClick={() => handleMoveHub(index, 'down')}
+                            className="px-2 py-1 bg-neutral-950 border border-neutral-800 text-neutral-400 hover:text-white disabled:opacity-30 rounded-lg text-xs"
+                            title="Move Down"
+                          >
+                            ↓
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteHub(index)}
+                            className="p-1.5 bg-neutral-950 border border-neutral-800 text-neutral-400 hover:text-red-400 hover:border-red-900 rounded-lg transition-colors"
+                            title="Delete Hub"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={savingSocials}
+                  className="px-6 py-3 bg-[#00cbfe] hover:bg-sky-400 text-black font-['Sora'] font-bold text-xs uppercase tracking-widest rounded-xl transition-all shadow-md flex items-center gap-2"
+                >
+                  <Send size={14} /> {savingSocials ? 'SAVING...' : 'SAVE SOCIAL MEDIA PROFILES & STUDIO HUBS'}
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* FORM STUDIO TAB */}
+        {activeTab === 'form-studio' && (
+          <div className="space-y-8 animate-fade-in">
+            <div className="bg-[#121212] border border-[#00cbfe]/30 rounded-2xl p-8 shadow-xl">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8 pb-6 border-b border-neutral-800">
+                <div>
+                  <h3 className="text-2xl font-bold font-['Sora'] text-white flex items-center gap-2">
+                    <Sliders className="text-[#00cbfe]" /> Form Studio — Dynamic Layout Control
+                  </h3>
+                  <p className="text-xs text-neutral-400 font-sans mt-1">
+                    Toggle field visibility or append custom questions. Changes publish instantly to the customer website!
+                  </p>
+                </div>
+
+                <button
+                  onClick={handlePublishFormConfig}
+                  disabled={publishingConfig}
+                  className="px-6 py-3 bg-[#00cbfe] hover:bg-sky-400 text-black font-['Sora'] font-bold text-xs uppercase tracking-widest rounded-xl transition-all shadow-[0_0_20px_rgba(0,203,254,0.3)] flex items-center gap-2"
+                >
+                  <Send size={14} /> {publishingConfig ? 'PUBLISHING...' : 'PUBLISH CHANGES'}
+                </button>
+              </div>
+
+              {formConfigSuccessMsg && (
+                <div className="mb-6 p-4 bg-emerald-950/80 border border-emerald-500/50 text-emerald-200 text-xs font-mono rounded-xl flex items-center gap-2">
+                  <CheckCircle2 size={16} className="text-emerald-400" /> {formConfigSuccessMsg}
+                </div>
+              )}
+
+              {/* ONE-CLICK WEBSITE FONT SWITCHER */}
+              <div className="bg-[#0a0a0a] border-2 border-[#00cbfe]/40 rounded-2xl p-6 mb-8 shadow-[0_0_30px_rgba(0,203,254,0.12)]">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4 pb-4 border-b border-neutral-800">
+                  <div>
+                    <span className="text-[10px] text-[#00cbfe] font-mono font-bold uppercase tracking-widest block mb-1">
+                      ⚡ 1-CLICK GLOBAL TYPOGRAPHY SWITCHER
+                    </span>
+                    <h4 className="text-xl font-bold font-['Sora'] text-white flex items-center gap-2">
+                      <Type className="text-[#00cbfe]" size={22} /> Change Website Font in One Click
+                    </h4>
+                    <p className="text-xs text-neutral-400 font-sans mt-0.5">
+                      Select a font style below. The entire website typography will transform instantly live across all pages!
+                    </p>
+                  </div>
+
+                  <div className="bg-neutral-900 border border-neutral-800 p-3 rounded-xl flex items-center gap-3 shrink-0">
+                    <span className="text-[10px] text-neutral-500 font-mono uppercase tracking-widest block">Active Website Font:</span>
+                    <span className="text-sm font-bold text-[#00cbfe] font-mono px-3 py-1 bg-[#00cbfe]/10 border border-[#00cbfe]/30 rounded-lg">
+                      {localFormConfig.fontFamily || 'Plus Jakarta Sans'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {FONT_OPTIONS.map((font) => {
+                    const isSelected = (localFormConfig.fontFamily || 'Plus Jakarta Sans') === font.name;
+                    return (
+                      <div
+                        key={font.id}
+                        onClick={() => handleQuickChangeFont(font.name)}
+                        className={`p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between group ${
+                          isSelected
+                            ? 'bg-[#00cbfe]/15 border-[#00cbfe] shadow-[0_0_20px_rgba(0,203,254,0.3)]'
+                            : 'bg-neutral-900/80 border-neutral-800 hover:border-[#00cbfe]/50 hover:bg-neutral-900'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2 mb-2">
+                            <span
+                              className={`text-[9px] font-mono font-bold uppercase px-2 py-0.5 rounded ${
+                                isSelected ? 'bg-[#00cbfe] text-black' : 'bg-neutral-800 text-neutral-400'
+                              }`}
+                            >
+                              {font.category}
+                            </span>
+                            {isSelected && <CheckCircle2 size={16} className="text-[#00cbfe]" />}
+                          </div>
+
+                          <h5
+                            className="text-lg font-bold text-white mb-1 transition-all group-hover:text-[#00cbfe]"
+                            style={{ fontFamily: font.cssFont }}
+                          >
+                            {font.name}
+                          </h5>
+                          <p className="text-[11px] text-neutral-400 font-sans leading-relaxed mb-3">
+                            {font.desc}
+                          </p>
+                        </div>
+
+                        <div className="pt-3 border-t border-neutral-800/80 flex items-center justify-between">
+                          <span
+                            className="text-xs font-bold text-neutral-300"
+                            style={{ fontFamily: font.cssFont }}
+                          >
+                            Aa Bb Cc 123
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleQuickChangeFont(font.name);
+                            }}
+                            className={`px-3 py-1 rounded-lg text-[10px] font-mono font-bold uppercase transition-all ${
+                              isSelected
+                                ? 'bg-[#00cbfe] text-black'
+                                : 'bg-white/10 text-white hover:bg-[#00cbfe] hover:text-black'
+                            }`}
+                          >
+                            {isSelected ? 'ACTIVE FONT' : '1-CLICK APPLY'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Primary Fields Toggle List */}
+              <div className="mb-8">
+                <h4 className="text-sm font-mono text-[#00cbfe] uppercase tracking-wider font-bold mb-4">
+                  Standard Booking Fields (Click to Enable / Disable):
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {localFormConfig.fields.map((field) => (
+                    <div
+                      key={field.id}
+                      className="p-4 bg-neutral-900 border border-neutral-800 rounded-xl flex items-center justify-between"
+                    >
+                      <div>
+                        <p className="text-sm font-bold text-white font-['Sora']">{field.label}</p>
+                        <p className="text-[10px] font-mono text-neutral-400 uppercase">Key: {field.key}</p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleField(field.id)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-mono uppercase font-bold transition-all ${
+                          field.enabled
+                            ? 'bg-[#00cbfe]/20 text-[#00cbfe] border border-[#00cbfe]/40'
+                            : 'bg-neutral-800 text-neutral-500 border border-neutral-700'
+                        }`}
+                      >
+                        {field.enabled ? 'ENABLED' : 'DISABLED'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Add Custom Fields Box */}
+              <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-6">
+                <h4 className="text-sm font-mono text-[#00cbfe] uppercase tracking-wider font-bold mb-4 flex items-center gap-2">
+                  <Plus size={16} /> Add Custom Specification Field to Customer Form:
+                </h4>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                  <input
+                    type="text"
+                    placeholder="Field Label (e.g. Guest Count)"
+                    value={newCustomLabel}
+                    onChange={(e) => setNewCustomLabel(e.target.value)}
+                    className="bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-2.5 text-xs text-white outline-none focus:border-[#00cbfe]"
+                  />
+
+                  <input
+                    type="text"
+                    placeholder="Key Name (e.g. guestCount)"
+                    value={newCustomKey}
+                    onChange={(e) => setNewCustomKey(e.target.value)}
+                    className="bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-2.5 text-xs text-white outline-none focus:border-[#00cbfe]"
+                  />
+
+                  <select
+                    value={newCustomType}
+                    onChange={(e) => setNewCustomType(e.target.value as 'text' | 'number' | 'select')}
+                    className="bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-2.5 text-xs text-white outline-none focus:border-[#00cbfe]"
+                  >
+                    <option value="text">Text Input</option>
+                    <option value="number">Numeric Input</option>
+                    <option value="select">Dropdown Select</option>
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleAddCustomField}
+                  className="px-4 py-2 bg-[#00cbfe]/20 hover:bg-[#00cbfe] hover:text-black text-[#00cbfe] border border-[#00cbfe]/40 text-xs font-mono uppercase font-bold rounded-xl transition-all"
+                >
+                  + Add Custom Field
+                </button>
+
+                {localFormConfig.customFields && localFormConfig.customFields.length > 0 && (
+                  <div className="mt-6 pt-4 border-t border-neutral-800 space-y-2">
+                    <p className="text-[10px] font-mono text-neutral-400 uppercase">Appended Custom Fields:</p>
+                    {localFormConfig.customFields.map((cf) => (
+                      <div key={cf.id} className="flex justify-between items-center text-xs font-mono text-neutral-300 bg-neutral-950 p-2.5 rounded-lg border border-neutral-800">
+                        <span>
+                          <strong>{cf.label}</strong> ({cf.type})
+                        </span>
+                        <span className="text-[#00cbfe]">Active on Customer Form</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* REELS & VIDEO SHOWCASE TAB */}
+        {activeTab === 'reels' && (
+          <div className="space-y-8 animate-fade-in">
+            <div className="bg-[#121212] border border-[#00cbfe]/30 rounded-2xl p-8 shadow-xl">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                <div>
+                  <h3 className="text-xl font-bold font-['Sora'] text-white flex items-center gap-2">
+                    <Film className="text-[#00cbfe]" /> Post New Video Reel
+                  </h3>
+                  <p className="text-xs text-neutral-400 font-mono mt-1">
+                    Upload direct MP4 video files or paste video links. No cover image thumbnail required — videos play directly!
+                  </p>
+                </div>
+
+              </div>
+
+              {reelSuccessMsg && (
+                <div className="mb-6 p-4 bg-emerald-950/80 border border-emerald-500/50 text-emerald-300 text-xs font-mono rounded-xl animate-fade-in flex items-center justify-between">
+                  <span>{reelSuccessMsg}</span>
+                  <button onClick={() => setReelSuccessMsg('')} className="text-emerald-400 hover:text-white font-bold ml-2">✕</button>
+                </div>
+              )}
+
+              <form onSubmit={handleCreateReel} className="space-y-5 font-mono text-xs">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-neutral-300 mb-1 font-bold">VIDEO REEL TITLE *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Royal Jaipur Wedding Teaser 4K"
+                      value={reelTitle}
+                      onChange={(e) => setReelTitle(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1 font-bold">CATEGORY</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Cinematic Wedding, Pre-Wedding, Shot on iPhone"
+                      value={reelCategory}
+                      onChange={(e) => setReelCategory(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* MEDIA UPLOAD BOXES GRID */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 bg-neutral-950 border border-neutral-800 rounded-2xl">
+                  {/* 1. DIRECT VIDEO UPLOAD / URL */}
+                  <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4 flex flex-col justify-between">
+                    <div>
+                      <label className="block text-[#00cbfe] font-bold mb-1 flex items-center gap-1.5">
+                        <Film size={14} /> 1. VIDEO FILE OR VIDEO URL *
+                      </label>
+                      <p className="text-[10px] text-neutral-400 mb-3">Select MP4, WebM, or MOV video file directly</p>
+                      
+                      <label className="cursor-pointer block w-full bg-neutral-950 hover:bg-[#00cbfe]/10 border border-dashed border-[#00cbfe]/40 hover:border-[#00cbfe] rounded-xl p-3 text-center transition-all">
+                        <Upload size={18} className="mx-auto text-[#00cbfe] mb-1" />
+                        <span className="text-[11px] font-bold text-neutral-200 block">
+                          {videoFileName ? videoFileName : 'Browse MP4 Video File'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="video/*"
+                          onChange={handleVideoFileUpload}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="mt-3">
+                      <span className="text-[9px] text-neutral-500 block uppercase mb-1">Or Paste Direct MP4 / Video URL:</span>
+                      <input
+                        type="text"
+                        placeholder="https://.../video.mp4"
+                        value={reelVideoUrl}
+                        onChange={(e) => setReelVideoUrl(e.target.value)}
+                        className="w-full bg-neutral-950 border border-neutral-800 text-[10px] rounded-lg px-2.5 py-1.5 text-white outline-none focus:border-[#00cbfe]"
+                      />
+                    </div>
+                  </div>
+
+                  {/* 2. OPTIONAL AUDIO TRACK MP3 */}
+                  <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4 flex flex-col justify-between">
+                    <div>
+                      <label className="block text-neutral-300 font-bold mb-1 flex items-center gap-1.5">
+                        <Music size={14} className="text-[#00cbfe]" /> 2. OPTIONAL AUDIO TRACK (MP3)
+                      </label>
+                      <p className="text-[10px] text-neutral-400 mb-3">Select background MP3 audio track if separate</p>
+                      
+                      <label className="cursor-pointer block w-full bg-neutral-950 hover:bg-[#00cbfe]/10 border border-dashed border-neutral-700 hover:border-[#00cbfe] rounded-xl p-3 text-center transition-all">
+                        <Upload size={18} className="mx-auto text-neutral-400 mb-1" />
+                        <span className="text-[11px] font-bold text-neutral-200 block">
+                          {audioFileName ? audioFileName : 'Browse MP3 Audio File'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="audio/*"
+                          onChange={handleAudioFileUpload}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="mt-3">
+                      <span className="text-[9px] text-neutral-500 block uppercase mb-1">Or Paste Audio URL:</span>
+                      <input
+                        type="text"
+                        placeholder="https://.../audio.mp3"
+                        value={reelAudioUrl}
+                        onChange={(e) => setReelAudioUrl(e.target.value)}
+                        className="w-full bg-neutral-950 border border-neutral-800 text-[10px] rounded-lg px-2.5 py-1.5 text-white outline-none focus:border-[#00cbfe]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-neutral-300 font-bold">TAGS (COMMA SEPARATED)</label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!reelTags.includes('Shot on iPhone')) {
+                          setReelTags(reelTags ? `${reelTags}, Shot on iPhone` : 'Shot on iPhone');
+                        }
+                      }}
+                      className="text-[10px] bg-[#00cbfe]/10 text-[#00cbfe] hover:bg-[#00cbfe] hover:text-black font-bold px-2.5 py-1 rounded-md border border-[#00cbfe]/30 transition-all flex items-center gap-1"
+                    >
+                      <span>📱</span> + Add 'Shot on iPhone' Tag
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Royal, Cinema, Shot on iPhone, 4K"
+                    value={reelTags}
+                    onChange={(e) => setReelTags(e.target.value)}
+                    className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                  />
+                </div>
+
+                <div className="flex items-center gap-3 pt-1">
+                  <label className="flex items-center gap-2 text-xs font-mono text-amber-400 font-bold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={reelIsPinned}
+                      onChange={(e) => setReelIsPinned(e.target.checked)}
+                      className="w-4 h-4 accent-amber-500 rounded cursor-pointer"
+                    />
+                    <Pin size={14} className="fill-current" />
+                    Pin this Reel to Top of Website Showcase
+                  </label>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={uploadingReel}
+                  className="px-6 py-3 bg-[#00cbfe] hover:bg-sky-400 text-black font-['Sora'] font-bold text-xs uppercase tracking-widest rounded-xl transition-all shadow-[0_0_20px_rgba(0,203,254,0.3)] flex items-center gap-2"
+                >
+                  <Upload size={14} /> {uploadingReel ? 'UPLOADING VIDEO...' : 'PUBLISH VIDEO REEL'}
+                </button>
+              </form>
+            </div>
+
+            {/* PUBLISHED VIDEO REELS LIST */}
+            <div>
+              <h4 className="text-base font-bold text-white font-['Sora'] mb-4 flex items-center gap-2">
+                <Film size={16} className="text-[#00cbfe]" /> Published Video Reels ({reels.length})
+              </h4>
+
+              {reels.length === 0 ? (
+                <div className="bg-[#121212] border border-neutral-800 rounded-2xl p-8 text-center text-neutral-400 font-mono text-xs">
+                  No video reels published yet. Use the form above to post your first video reel!
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                  {reels.map((reel) => (
+                    <div key={reel.id} className="bg-[#121212] border border-neutral-800 rounded-2xl overflow-hidden p-4 flex flex-col justify-between group">
+                      <div>
+                        <div className="relative aspect-[9/16] bg-neutral-950 rounded-xl overflow-hidden mb-3 border border-neutral-800">
+                          <div className="w-full h-full flex flex-col items-center justify-center p-4 bg-gradient-to-br from-[#0e1a20] via-[#101010] to-[#050505]">
+                            <Film className="w-8 h-8 text-[#00cbfe] mb-1" />
+                            <span className="text-[10px] text-neutral-400 font-mono">Cinema Reel</span>
+                          </div>
+                          <div className="absolute top-2 left-2 flex flex-col gap-1 items-start z-10">
+                            <span className="bg-black/80 backdrop-blur-md px-2 py-0.5 rounded text-[9px] font-mono text-[#00cbfe]">
+                              {reel.category}
+                            </span>
+                            {reel.isPinned && (
+                              <span className="bg-amber-500 text-black px-2 py-0.5 rounded text-[9px] font-mono font-bold flex items-center gap-1 shadow-[0_0_10px_rgba(245,158,11,0.5)]">
+                                <Pin size={10} className="fill-current" /> Pinned Top
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <h4 className="font-bold text-white text-sm font-['Sora'] mb-1 line-clamp-1">{reel.title}</h4>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-3 border-t border-neutral-800">
+                        <span className="text-[10px] font-mono text-neutral-400">
+                          {reel.duration || '0:30'}
+                        </span>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onTogglePinReel && onTogglePinReel(reel.id)}
+                            className={`px-2.5 py-1.5 rounded-lg text-[10px] font-mono flex items-center gap-1 transition-all ${
+                              reel.isPinned
+                                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/50 hover:bg-amber-500/30'
+                                : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
+                            }`}
+                            title={reel.isPinned ? 'Unpin from Top' : 'Pin to Top of Website'}
+                          >
+                            <Pin size={11} className={reel.isPinned ? 'fill-current text-amber-400' : ''} />
+                            <span>{reel.isPinned ? 'Pinned' : 'Pin Top'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => onDeleteReel(reel.id)}
+                            className="p-2 bg-neutral-900 hover:bg-red-950 text-neutral-400 hover:text-red-400 rounded-lg transition-colors"
+                            title="Delete Video Reel"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* SERVICE PACKAGES TAB */}
+        {activeTab === 'packages' && (
+          <div className="space-y-8 animate-fade-in">
+            <div className="bg-[#121212] border border-[#00cbfe]/30 rounded-2xl p-8 shadow-xl">
+              <h3 className="text-xl font-bold font-['Sora'] text-white mb-6 flex items-center gap-2">
+                <DollarSign className="text-[#00cbfe]" /> Add New Service Package
+              </h3>
+
+              <form onSubmit={handleCreatePackage} className="space-y-4 font-mono text-xs">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-neutral-300 mb-1">PACKAGE NAME *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Royal Heritage Wedding"
+                      value={pkgName}
+                      onChange={(e) => setPkgName(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1">CATEGORY</label>
+                    <select
+                      value={pkgCategory}
+                      onChange={(e) => setPkgCategory(e.target.value as any)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    >
+                      <option value="WEDDING">WEDDING</option>
+                      <option value="OUTDOOR">OUTDOOR</option>
+                      <option value="ROYAL">ROYAL</option>
+                      <option value="COMMERCIAL">COMMERCIAL</option>
+                      <option value="EVENT">EVENT</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[#00cbfe] mb-1 font-bold">BASE PRICE (INR ₹) *</label>
+                    <input
+                      type="number"
+                      required
+                      placeholder="125000"
+                      value={pkgPrice}
+                      onChange={(e) => setPkgPrice(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-neutral-300 mb-1">DESCRIPTION</label>
+                  <input
+                    type="text"
+                    placeholder="Package summary..."
+                    value={pkgDesc}
+                    onChange={(e) => setPkgDesc(e.target.value)}
+                    className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-neutral-300 mb-1">INCLUDED FEATURES (ONE PER LINE)</label>
+                  <textarea
+                    rows={3}
+                    value={pkgFeatures}
+                    onChange={(e) => setPkgFeatures(e.target.value)}
+                    className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl p-3 text-white outline-none font-sans"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={creatingPkg}
+                  className="px-6 py-3 bg-[#00cbfe] hover:bg-sky-400 text-black font-['Sora'] font-bold text-xs uppercase tracking-widest rounded-xl transition-all shadow-md flex items-center gap-2"
+                >
+                  <Plus size={14} /> {creatingPkg ? 'CREATING...' : 'PUBLISH PACKAGE'}
+                </button>
+              </form>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {packages.map((pkg) => (
+                <div key={pkg.id} className="bg-[#121212] border border-neutral-800 rounded-2xl p-6 flex flex-col justify-between">
+                  <div>
+                    <div className="flex justify-between items-start mb-2">
+                      <span className="px-2.5 py-0.5 rounded bg-neutral-800 text-[#00cbfe] font-mono text-[10px] font-bold">
+                        {pkg.category}
+                      </span>
+                      <button onClick={() => onDeletePackage(pkg.id)} className="text-neutral-500 hover:text-red-400">
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+
+                    <h4 className="text-lg font-bold text-white font-['Sora'] mb-1">{pkg.name}</h4>
+                    <p className="text-2xl font-bold font-mono text-[#00cbfe] mb-4">₹{pkg.basePrice.toLocaleString('en-IN')}</p>
+                    <ul className="text-xs text-neutral-300 space-y-1 mb-4 font-sans">
+                      {pkg.features.map((f, i) => (
+                        <li key={i}>• {f}</li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <span className="text-[10px] font-mono text-emerald-400 uppercase">Status: Active on Site</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* WHY CHOOSE US EDITING TAB */}
+        {activeTab === 'why-us' && (
+          <div className="space-y-8 animate-fade-in">
+            <div className="bg-[#121212] border border-[#00cbfe]/30 rounded-2xl p-8 shadow-xl">
+              <h3 className="text-xl font-bold font-heading text-white mb-2 flex items-center gap-2">
+                <ShieldCheck className="text-[#00cbfe]" /> Manage "Why Choose ICLICKS" Feature Pillars
+              </h3>
+              <p className="text-xs text-neutral-400 font-sans mb-6">
+                Add, customize, and edit the value propositions, technology badges, and cinematic showcase pillars displayed on the main landing page.
+              </p>
+
+              {pillarMsg && (
+                <div className="mb-6 p-4 bg-emerald-950/80 border border-emerald-500/50 text-emerald-200 text-xs font-mono rounded-xl flex items-center gap-2">
+                  <CheckCircle2 size={16} className="text-emerald-400" /> {pillarMsg}
+                </div>
+              )}
+
+              <form onSubmit={handleCreatePillar} className="space-y-4 font-mono text-xs">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-neutral-300 mb-1">FEATURE TITLE *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Shot on iPhone ProRes & Log"
+                      value={pillarTitle}
+                      onChange={(e) => setPillarTitle(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1">TAGLINE / SUBHEADER</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. ULTRA-MOBILE CINEMATIC REELS"
+                      value={pillarTagline}
+                      onChange={(e) => setPillarTagline(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1">BADGE LABEL TEXT</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. iPhone Certified Workflow"
+                      value={pillarBadgeText}
+                      onChange={(e) => setPillarBadgeText(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1">ICON CATEGORY</label>
+                    <select
+                      value={pillarIconType}
+                      onChange={(e) => setPillarIconType(e.target.value as any)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    >
+                      <option value="iphone">📱 iPhone / Mobile Cinema</option>
+                      <option value="film">🎬 Cinema Film Rig</option>
+                      <option value="wand">🪄 DaVinci Color Grading</option>
+                      <option value="sparkles">✨ Cultural Luxury / Sparkles</option>
+                      <option value="camera">📷 High-Res Camera</option>
+                      <option value="award">🏆 Award / Quality</option>
+                      <option value="compass">🧭 Creative Direction</option>
+                    </select>
+                  </div>
+
+                  <div className="md:col-span-2">
+                    <label className="block text-neutral-300 mb-1">COVER IMAGE URL (OPTIONAL)</label>
+                    <input
+                      type="url"
+                      placeholder="Optional image URL"
+                      value={pillarImage}
+                      onChange={(e) => setPillarImage(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-neutral-300 mb-1">FULL PILLAR DESCRIPTION *</label>
+                  <textarea
+                    rows={3}
+                    required
+                    placeholder="Describe how ICLICKS executes this feature for clients..."
+                    value={pillarDescription}
+                    onChange={(e) => setPillarDescription(e.target.value)}
+                    className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl p-3 text-white outline-none font-sans"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={addingPillar}
+                  className="px-6 py-3 bg-[#00cbfe] hover:bg-sky-400 text-black font-heading font-bold text-xs uppercase tracking-widest rounded-xl transition-all shadow-[0_0_20px_rgba(0,203,254,0.3)] flex items-center gap-2"
+                >
+                  <Plus size={14} /> {addingPillar ? 'PUBLISHING...' : 'PUBLISH FEATURE PILLAR'}
+                </button>
+              </form>
+            </div>
+
+            {/* Current Pillars Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {whyChoosePillars.map((pillar, idx) => (
+                <div
+                  key={pillar.id || idx}
+                  className="bg-[#121212] border border-neutral-800 rounded-2xl p-6 flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex justify-between items-start mb-3">
+                      <span className="px-2.5 py-1 rounded-full bg-[#00cbfe]/10 text-[#00cbfe] font-mono text-[10px] font-bold border border-[#00cbfe]/20 uppercase">
+                        {pillar.tagline}
+                      </span>
+                      {onDeleteWhyChoosePillar && (
+                        <button
+                          onClick={() => onDeleteWhyChoosePillar(pillar.id)}
+                          className="p-1.5 bg-neutral-900 hover:bg-red-950 text-neutral-500 hover:text-red-400 rounded-lg transition-colors"
+                          title="Delete Pillar"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+
+                    <h4 className="text-lg font-bold text-white font-heading mb-2">{pillar.title}</h4>
+                    <p className="text-xs text-neutral-300 leading-relaxed font-sans mb-4">{pillar.description}</p>
+                  </div>
+
+                  <div className="pt-3 border-t border-neutral-800 flex items-center">
+                    <span className="text-[10px] font-mono text-white bg-black/60 px-2.5 py-1 rounded border border-neutral-700">
+                      {pillar.badgeText || 'iCLICKS Quality'}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* CLIENT REVIEWS MANAGEMENT TAB */}
+        {activeTab === 'reviews' && (
+          <div className="space-y-8 animate-fade-in">
+            <div className="bg-[#121212] border border-[#00cbfe]/30 rounded-2xl p-8 shadow-xl">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                <div>
+                  <h3 className="text-xl font-bold font-heading text-white mb-1 flex items-center gap-2">
+                    <Star className="text-[#00cbfe]" /> {editingReviewId ? 'Edit Client Review' : 'Add Client Testimonial'}
+                  </h3>
+                  <p className="text-xs text-neutral-400 font-sans">
+                    Store verified client quotes in Firestore (`client_reviews`) and control which testimonials appear on the public website.
+                  </p>
+                </div>
+
+                {editingReviewId && (
+                  <button
+                    type="button"
+                    onClick={resetReviewForm}
+                    className="px-4 py-2 bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 text-xs font-mono rounded-xl transition-colors"
+                  >
+                    Cancel Editing
+                  </button>
+                )}
+              </div>
+
+              {reviewMsg && (
+                <div className="mb-6 p-4 bg-emerald-950/80 border border-emerald-500/50 text-emerald-200 text-xs font-mono rounded-xl flex items-center gap-2">
+                  <CheckCircle2 size={16} className="text-emerald-400" /> {reviewMsg}
+                </div>
+              )}
+
+              {reviewErrorMsg && (
+                <div className="mb-6 p-4 bg-red-950/80 border border-red-500/50 text-red-200 text-xs font-mono rounded-xl">
+                  {reviewErrorMsg}
+                </div>
+              )}
+
+              <form onSubmit={handleSaveReview} className="space-y-5 font-mono text-xs">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div>
+                    <label className="block text-neutral-300 mb-1">CLIENT NAME *</label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={100}
+                      placeholder="e.g. Riya & Kabir Mehta"
+                      value={reviewClientName}
+                      onChange={(e) => setReviewClientName(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none font-sans"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1">EVENT / SHOOT TYPE *</label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={80}
+                      placeholder="e.g. Cinematic Wedding"
+                      value={reviewEventType}
+                      onChange={(e) => setReviewEventType(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none font-sans"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1">CITY *</label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={60}
+                      placeholder="e.g. Udaipur"
+                      value={reviewCity}
+                      onChange={(e) => setReviewCity(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none font-sans"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1">EVENT DATE / MONTH</label>
+                    <input
+                      type="text"
+                      maxLength={40}
+                      placeholder="e.g. Feb 2026"
+                      value={reviewEventDate}
+                      onChange={(e) => setReviewEventDate(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none font-sans"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                  <div>
+                    <label className="block text-neutral-300 mb-1">PACKAGE OR DELIVERABLE (OPTIONAL)</label>
+                    <input
+                      type="text"
+                      maxLength={100}
+                      placeholder="e.g. 3-Day Wedding Film & Same-Day Reels"
+                      value={reviewService}
+                      onChange={(e) => setReviewService(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-2.5 text-white outline-none font-sans"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1.5">STAR RATING *</label>
+                    <div className="flex items-center gap-2 bg-neutral-900 border border-neutral-800 rounded-xl px-4 py-2">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          onClick={() => setReviewRating(star)}
+                          className="p-1 transition-transform hover:scale-110"
+                          aria-label={`Set rating to ${star} stars`}
+                        >
+                          <Star
+                            size={18}
+                            className={
+                              star <= reviewRating
+                                ? 'fill-[#00cbfe] text-[#00cbfe]'
+                                : 'text-neutral-600'
+                            }
+                          />
+                        </button>
+                      ))}
+                      <span className="ml-2 text-xs font-sans text-neutral-300 tabular-nums">
+                        {reviewRating} / 5
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-neutral-300 mb-1">CLIENT TESTIMONIAL QUOTE *</label>
+                  <textarea
+                    rows={3}
+                    required
+                    minLength={5}
+                    maxLength={1200}
+                    placeholder="Write the client's exact words about their film, reels, or coverage experience..."
+                    value={reviewQuote}
+                    onChange={(e) => setReviewQuote(e.target.value)}
+                    className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl p-3 text-white outline-none font-sans text-sm"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
+                  <div className="flex flex-wrap items-center gap-6 font-sans text-xs text-neutral-300">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={reviewPublished}
+                        onChange={(e) => setReviewPublished(e.target.checked)}
+                        className="accent-[#00cbfe] w-4 h-4 rounded"
+                      />
+                      <span>Publish on Public Website</span>
+                    </label>
+
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={reviewFeatured}
+                        onChange={(e) => setReviewFeatured(e.target.checked)}
+                        className="accent-[#00cbfe] w-4 h-4 rounded"
+                      />
+                      <span>Highlight as Featured Story</span>
+                    </label>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={savingReview}
+                    className="px-6 py-3 bg-[#00cbfe] hover:bg-sky-400 text-black font-heading font-bold text-xs uppercase tracking-widest rounded-xl transition-all shadow-[0_0_20px_rgba(0,203,254,0.3)] flex items-center gap-2"
+                  >
+                    <Plus size={14} />
+                    {savingReview
+                      ? 'SAVING...'
+                      : editingReviewId
+                      ? 'UPDATE REVIEW'
+                      : 'SAVE CLIENT REVIEW'}
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            {/* Search & Filter Controls */}
+            <div className="bg-[#121212] border border-neutral-800 rounded-2xl p-6 space-y-6">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="relative flex-1 max-w-md">
+                  <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-500" />
+                  <input
+                    type="text"
+                    placeholder="Search reviews by client, city, event, or quote..."
+                    value={reviewSearchQuery}
+                    onChange={(e) => setReviewSearchQuery(e.target.value)}
+                    className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl pl-10 pr-4 py-2.5 text-xs text-white outline-none font-sans"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 font-mono text-[11px]">
+                  {(['ALL', 'PUBLISHED', 'HIDDEN'] as const).map((filterKey) => (
+                    <button
+                      key={filterKey}
+                      type="button"
+                      onClick={() => setReviewFilterStatus(filterKey)}
+                      className={`px-3.5 py-2 rounded-xl border transition-all ${
+                        reviewFilterStatus === filterKey
+                          ? 'bg-[#00cbfe] text-black font-bold border-[#00cbfe]'
+                          : 'bg-neutral-900 text-neutral-400 border-neutral-800 hover:text-white'
+                      }`}
+                    >
+                      {filterKey}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {(() => {
+                const filteredReviews = clientReviews.filter((rev) => {
+                  const matchesStatus =
+                    reviewFilterStatus === 'ALL' ||
+                    (reviewFilterStatus === 'PUBLISHED' && rev.isPublished !== false) ||
+                    (reviewFilterStatus === 'HIDDEN' && rev.isPublished === false);
+                  const q = reviewSearchQuery.trim().toLowerCase();
+                  const matchesQuery =
+                    !q ||
+                    rev.clientName.toLowerCase().includes(q) ||
+                    rev.city.toLowerCase().includes(q) ||
+                    rev.eventType.toLowerCase().includes(q) ||
+                    rev.quote.toLowerCase().includes(q);
+                  return matchesStatus && matchesQuery;
+                });
+
+                if (filteredReviews.length === 0) {
+                  return (
+                    <div className="py-12 text-center border border-dashed border-neutral-800 rounded-2xl">
+                      <Quote className="w-8 h-8 text-neutral-600 mx-auto mb-3" />
+                      <p className="text-sm font-heading font-semibold text-neutral-300">
+                        {clientReviews.length === 0
+                          ? 'No client reviews saved yet.'
+                          : 'No reviews match your current search or filter.'}
+                      </p>
+                      <p className="text-xs text-neutral-500 font-sans mt-1">
+                        Add your first client testimonial above to publish it on the live website.
+                      </p>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    {filteredReviews.map((rev) => (
+                      <div
+                        key={rev.id}
+                        className={`bg-neutral-950 border rounded-2xl p-6 flex flex-col justify-between transition-all ${
+                          rev.isPublished === false
+                            ? 'border-neutral-800/70 opacity-75'
+                            : rev.featured
+                            ? 'border-[#00cbfe]/50'
+                            : 'border-neutral-800'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-3 mb-3">
+                            <div className="flex items-center gap-1">
+                              {[1, 2, 3, 4, 5].map((star) => (
+                                <Star
+                                  key={star}
+                                  size={14}
+                                  className={
+                                    star <= (rev.rating || 5)
+                                      ? 'fill-[#00cbfe] text-[#00cbfe]'
+                                      : 'text-neutral-700'
+                                  }
+                                />
+                              ))}
+                            </div>
+
+                            <div className="flex items-center gap-1.5">
+                              {rev.featured && (
+                                <span className="px-2 py-0.5 rounded bg-[#00cbfe]/15 text-[#00cbfe] font-mono text-[10px] font-bold">
+                                  FEATURED
+                                </span>
+                              )}
+                              <span
+                                className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold ${
+                                  rev.isPublished === false
+                                    ? 'bg-neutral-800 text-neutral-400'
+                                    : 'bg-emerald-950 text-emerald-400 border border-emerald-500/30'
+                                }`}
+                              >
+                                {rev.isPublished === false ? 'HIDDEN' : 'LIVE'}
+                              </span>
+                            </div>
+                          </div>
+
+                          <p className="text-sm text-neutral-200 font-sans leading-relaxed mb-4">
+                            “{rev.quote}”
+                          </p>
+                        </div>
+
+                        <div>
+                          <div className="pb-4 mb-4 border-b border-neutral-800/80">
+                            <p className="font-heading font-bold text-white text-base">{rev.clientName}</p>
+                            <p className="text-xs text-neutral-400 font-sans mt-0.5">
+                              {rev.eventType} · {rev.city}
+                              {rev.eventDate ? ` · ${rev.eventDate}` : ''}
+                            </p>
+                            {rev.packageOrService && (
+                              <p className="text-xs text-[#00cbfe] font-sans mt-1">{rev.packageOrService}</p>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
+                            <div className="flex items-center gap-2">
+                              {onUpdateReview && (
+                                <button
+                                  type="button"
+                                  onClick={() => onUpdateReview({ ...rev, isPublished: rev.isPublished === false })}
+                                  className="px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-300 flex items-center gap-1.5 transition-colors"
+                                >
+                                  {rev.isPublished === false ? <Eye size={13} /> : <EyeOff size={13} />}
+                                  {rev.isPublished === false ? 'Publish' : 'Hide'}
+                                </button>
+                              )}
+                              {onUpdateReview && (
+                                <button
+                                  type="button"
+                                  onClick={() => onUpdateReview({ ...rev, featured: !rev.featured })}
+                                  className={`px-3 py-1.5 rounded-lg border flex items-center gap-1.5 transition-colors ${
+                                    rev.featured
+                                      ? 'bg-[#00cbfe]/15 border-[#00cbfe]/40 text-[#00cbfe]'
+                                      : 'bg-neutral-900 hover:bg-neutral-800 border-neutral-800 text-neutral-300'
+                                  }`}
+                                >
+                                  <Star size={13} /> {rev.featured ? 'Unfeature' : 'Feature'}
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => handleStartEditReview(rev)}
+                                className="px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-300 flex items-center gap-1.5 transition-colors"
+                              >
+                                <Edit3 size={13} /> Edit
+                              </button>
+                              {onDeleteReview && (
+                                <button
+                                  type="button"
+                                  onClick={() => onDeleteReview(rev.id)}
+                                  className="p-1.5 rounded-lg bg-neutral-900 hover:bg-red-950 border border-neutral-800 text-neutral-400 hover:text-red-400 transition-colors"
+                                  title="Delete Review"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        )}
+
+        {/* BOOKINGS & SLOT DISPATCHER TAB */}
+        {activeTab === 'bookings' && (
+          <div className="space-y-8 animate-fade-in">
+            <div className="bg-[#121212] border border-[#00cbfe]/30 rounded-2xl p-8 shadow-xl">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-6">
+                <h3 className="text-xl font-bold font-['Sora'] text-white flex items-center gap-2">
+                  <Calendar className="text-[#00cbfe]" /> Customer Bookings & Slot Dispatcher
+                </h3>
+                <div className="w-full sm:w-64">
+                  <input
+                    type="text"
+                    placeholder="Search bookings..."
+                    value={bookingSearch}
+                    onChange={(e) => setBookingSearch(e.target.value)}
+                    className="w-full bg-neutral-900 border border-neutral-800 text-xs rounded-xl px-4 py-2.5 text-white outline-none focus:border-[#00cbfe] transition-colors"
+                  />
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left font-mono text-xs">
+                  <thead className="border-b border-neutral-800 text-[#00cbfe]">
+                    <tr>
+                      <th className="pb-3 uppercase">ID</th>
+                      <th className="pb-3 uppercase">CLIENT NAME</th>
+                      <th className="pb-3 uppercase">EVENT DETAILS</th>
+                      <th className="pb-3 uppercase">CITY & DATE</th>
+                      <th className="pb-3 uppercase">CALL WINDOW</th>
+                      <th className="pb-3 uppercase">WHATSAPP ALERT</th>
+                      <th className="pb-3 uppercase">ASSIGNED TEAM</th>
+                      <th className="pb-3 uppercase text-right">ACTION</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-800/60">
+                    {bookings
+                      .filter((b) =>
+                        bookingSearch === '' ||
+                        b.fullName.toLowerCase().includes(bookingSearch.toLowerCase()) ||
+                        b.id.toLowerCase().includes(bookingSearch.toLowerCase()) ||
+                        b.city.toLowerCase().includes(bookingSearch.toLowerCase()) ||
+                        (b.assignedTeamMemberName || '').toLowerCase().includes(bookingSearch.toLowerCase())
+                      )
+                      .map((b) => (
+                      <tr key={b.id} className="hover:bg-neutral-900/50">
+                        <td className="py-4 font-bold text-white">{b.id}</td>
+                        <td className="py-4">
+                          <span className="font-bold text-white block">{b.fullName}</span>
+                          <span className="text-neutral-400 text-[10px]">{b.contactNumber}</span>
+                        </td>
+                        <td className="py-4 text-[#00cbfe] font-bold">{b.eventType}</td>
+                        <td className="py-4 text-neutral-300">
+                          {b.city} • {b.eventDate}
+                        </td>
+                        <td className="py-4 text-neutral-300">{b.preferredCallTime}</td>
+                        <td className="py-4">
+                          {(() => {
+                            const adminDigits = (socials?.whatsapp || '919876543210').replace(/[^0-9]/g, '');
+                            const normalizedAdmin = adminDigits.length === 10 ? `91${adminDigits}` : adminDigits;
+                            const fallbackUrl = `https://wa.me/${normalizedAdmin}?text=${encodeURIComponent(
+                              `New Booking #${b.id}: ${b.fullName} (${b.contactNumber}) - ${b.eventType} in ${b.city} on ${b.eventDate}. Location: ${b.location}`
+                            )}`;
+                            const safeUrl =
+                              b.whatsappAlertUrl && b.whatsappAlertUrl.startsWith('https://wa.me/')
+                                ? b.whatsappAlertUrl
+                                : fallbackUrl;
+                            return (
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                    b.whatsappAlertStatus === 'SENT'
+                                      ? 'bg-emerald-500/20 text-emerald-400'
+                                      : 'bg-neutral-800 text-neutral-300'
+                                  }`}
+                                >
+                                  {b.whatsappAlertStatus === 'SENT' ? 'Sent' : 'Ready'}
+                                </span>
+                                <a
+                                  href={safeUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="p-1.5 bg-emerald-500/15 hover:bg-emerald-500 text-emerald-400 hover:text-black rounded-lg transition-colors"
+                                  title="Open / Send Booking Alert on WhatsApp"
+                                >
+                                  <MessageCircle size={13} />
+                                </a>
+                              </div>
+                            );
+                          })()}
+                        </td>
+                        <td className="py-4">
+                          {b.assignedTeamMemberName ? (
+                            <span className="px-2 py-1 rounded bg-[#00cbfe]/20 text-[#00cbfe] font-bold">
+                              {b.assignedTeamMemberName}
+                            </span>
+                          ) : (
+                            <span className="text-amber-400 font-bold">Unassigned</span>
+                          )}
+                        </td>
+                        <td className="py-4 text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              onClick={() => setSelectedBookingId(b.id)}
+                              className="px-3 py-1.5 bg-[#00cbfe] text-black font-bold uppercase rounded-lg hover:bg-sky-400 transition-colors text-[11px]"
+                            >
+                              Assign Slot
+                            </button>
+                            {onDeleteBooking && (
+                              <button
+                                onClick={() => {
+                                  if (confirm(`Are you sure you want to delete booking log #${b.id} (${b.fullName})?`)) {
+                                    onDeleteBooking(b.id);
+                                  }
+                                }}
+                                className="p-1.5 bg-red-950/80 hover:bg-red-600 text-red-300 hover:text-white border border-red-800/60 rounded-lg transition-all"
+                                title="Delete Booking Log"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Assign Slot Box */}
+            {selectedBookingId && (
+              <div className="bg-neutral-900 border-2 border-[#00cbfe] rounded-2xl p-6 shadow-2xl animate-fade-in">
+                <h4 className="text-lg font-bold font-['Sora'] text-white mb-4">
+                  Dispatch Slot Timing for Booking Reference #{selectedBookingId}
+                </h4>
+
+                <form onSubmit={handleAssignSlotSubmit} className="space-y-4 font-mono text-xs">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-neutral-300 mb-1">SELECT TEAM MEMBER</label>
+                      <select
+                        value={assignTeamMemberId}
+                        onChange={(e) => setAssignTeamMemberId(e.target.value)}
+                        className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-2.5 text-white outline-none"
+                      >
+                        {teamMembers.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name} ({m.id}) — {m.role}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-neutral-300 mb-1">SLOT TIME WINDOW</label>
+                      <input
+                        type="text"
+                        value={assignSlotTime}
+                        onChange={(e) => setAssignSlotTime(e.target.value)}
+                        placeholder="09:00 AM - 11:30 AM"
+                        className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-2.5 text-white outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-neutral-300 mb-1">ASSIGNED EQUIPMENT</label>
+                      <input
+                        type="text"
+                        value={assignEquipment}
+                        onChange={(e) => setAssignEquipment(e.target.value)}
+                        placeholder="Sony FX6 + FX3 Dual Rig"
+                        className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-2.5 text-white outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-300 mb-1">ADMIN SPECIAL INSTRUCTIONS</label>
+                    <input
+                      type="text"
+                      value={assignNotes}
+                      onChange={(e) => setAssignNotes(e.target.value)}
+                      placeholder="Royal entrance focus..."
+                      className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-2.5 text-white outline-none"
+                    />
+                  </div>
+
+                  <div className="flex justify-end gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedBookingId(null)}
+                      className="px-4 py-2 rounded-xl bg-neutral-800 text-neutral-300 font-bold uppercase"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={assigningSlot}
+                      className="px-6 py-2 bg-[#00cbfe] text-black font-bold uppercase rounded-xl shadow-lg"
+                    >
+                      {assigningSlot ? 'Dispatching...' : 'Dispatch Slot to Team Schedule'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* SEPARATE ASSIGNED SLOTS LOG TAB */}
+        {activeTab === 'assigned-slots' && (
+          <div className="space-y-8 animate-fade-in">
+            {/* Header & KPI Metrics */}
+            <div className="bg-[#121212] border border-[#00cbfe]/30 rounded-2xl p-8 shadow-xl">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                <div>
+                  <h3 className="text-2xl font-bold font-heading text-white flex items-center gap-2">
+                    <Clock className="text-[#00cbfe]" /> Assigned Slots Log & Dispatch Master
+                  </h3>
+                  <p className="text-xs text-neutral-400 font-sans mt-1">
+                    Complete historical log of all dispatched shoots, assigned team cinematographers, allocated gear, and production status updates.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveTab('bookings')}
+                  className="px-4 py-2 bg-[#00cbfe]/10 hover:bg-[#00cbfe] text-[#00cbfe] hover:text-black border border-[#00cbfe]/30 rounded-xl text-xs font-mono font-bold uppercase transition-all flex items-center gap-1.5 self-start md:self-auto"
+                >
+                  <Plus size={14} /> Dispatch New Slot from Bookings
+                </button>
+              </div>
+
+              {/* KPI Summary Cards */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6 font-mono text-xs">
+                <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4">
+                  <span className="text-neutral-400 block text-[10px] uppercase">TOTAL DISPATCHED SLOTS</span>
+                  <span className="text-2xl font-bold text-white mt-1 block">{slots.length}</span>
+                </div>
+                <div className="bg-neutral-900 border border-amber-500/20 rounded-xl p-4">
+                  <span className="text-amber-400 block text-[10px] uppercase">ACTIVE ON FIELD (SHOOTING/EN ROUTE)</span>
+                  <span className="text-2xl font-bold text-amber-400 mt-1 block">
+                    {slots.filter((s) => s.status === 'Shooting' || s.status === 'En Route').length}
+                  </span>
+                </div>
+                <div className="bg-neutral-900 border border-purple-500/20 rounded-xl p-4">
+                  <span className="text-purple-400 block text-[10px] uppercase">POST-PRODUCTION</span>
+                  <span className="text-2xl font-bold text-purple-400 mt-1 block">
+                    {slots.filter((s) => s.status === 'Post-Production').length}
+                  </span>
+                </div>
+                <div className="bg-neutral-900 border border-emerald-500/20 rounded-xl p-4">
+                  <span className="text-emerald-400 block text-[10px] uppercase">COMPLETED SHOOTS</span>
+                  <span className="text-2xl font-bold text-emerald-400 mt-1 block">
+                    {slots.filter((s) => s.status === 'Completed').length}
+                  </span>
+                </div>
+              </div>
+
+              {/* Search & Status Filters */}
+              <div className="flex flex-col md:flex-row gap-4 items-center justify-between border-t border-neutral-800 pt-6">
+                <div className="relative w-full md:w-80">
+                  <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-500" />
+                  <input
+                    type="text"
+                    placeholder="Search by Client, Team, Slot ID, City..."
+                    value={slotSearchQuery}
+                    onChange={(e) => setSlotSearchQuery(e.target.value)}
+                    className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl pl-9 pr-4 py-2 text-xs text-white outline-none font-mono"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 w-full md:w-auto font-mono text-[11px]">
+                  <span className="text-neutral-500 flex items-center gap-1 mr-1">
+                    <Filter size={12} /> FILTER:
+                  </span>
+                  {['ALL', 'Assigned', 'En Route', 'Shooting', 'Post-Production', 'Completed'].map((status) => (
+                    <button
+                      key={status}
+                      onClick={() => setSlotStatusFilter(status)}
+                      className={`px-3 py-1 rounded-lg border transition-all ${
+                        slotStatusFilter === status
+                          ? 'bg-[#00cbfe] text-black font-bold border-[#00cbfe]'
+                          : 'bg-neutral-900 text-neutral-400 border-neutral-800 hover:text-white'
+                      }`}
+                    >
+                      {status}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Assigned Slots Detailed Table Log */}
+            <div className="bg-[#121212] border border-neutral-800 rounded-2xl p-6 shadow-xl">
+              {(() => {
+                const filteredSlots = slots.filter((slot) => {
+                  const matchesStatus = slotStatusFilter === 'ALL' || slot.status === slotStatusFilter;
+                  const query = slotSearchQuery.toLowerCase();
+                  const matchesQuery =
+                    !query ||
+                    slot.id.toLowerCase().includes(query) ||
+                    slot.bookingId.toLowerCase().includes(query) ||
+                    slot.clientName.toLowerCase().includes(query) ||
+                    slot.teamMemberName.toLowerCase().includes(query) ||
+                    slot.city.toLowerCase().includes(query) ||
+                    slot.eventType.toLowerCase().includes(query);
+                  return matchesStatus && matchesQuery;
+                });
+
+                if (filteredSlots.length === 0) {
+                  return (
+                    <div className="text-center py-16 px-4 font-mono">
+                      <Clock className="w-12 h-12 text-neutral-700 mx-auto mb-4" />
+                      <h4 className="text-lg font-bold text-neutral-300">No Assigned Slots Found</h4>
+                      <p className="text-xs text-neutral-500 max-w-md mx-auto mt-1 mb-6 font-sans">
+                        {slots.length === 0
+                          ? 'No customer bookings have been dispatched to team slots yet. Go to the Bookings tab to assign team members.'
+                          : 'No assigned slots match your search filter.'}
+                      </p>
+                      {slots.length === 0 && (
+                        <button
+                          onClick={() => setActiveTab('bookings')}
+                          className="px-5 py-2.5 bg-[#00cbfe] text-black font-heading font-bold text-xs uppercase rounded-xl shadow-lg hover:bg-sky-400 transition-colors"
+                        >
+                          Go to Bookings to Assign Slot →
+                        </button>
+                      )}
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left font-mono text-xs">
+                      <thead className="border-b border-neutral-800 text-[#00cbfe]">
+                        <tr>
+                          <th className="pb-3 uppercase">SLOT ID</th>
+                          <th className="pb-3 uppercase">CLIENT DETAILS</th>
+                          <th className="pb-3 uppercase">EVENT & VENUE</th>
+                          <th className="pb-3 uppercase">TIME WINDOW</th>
+                          <th className="pb-3 uppercase">ASSIGNED TEAM</th>
+                          <th className="pb-3 uppercase">GEAR & NOTES</th>
+                          <th className="pb-3 uppercase">STATUS LOG</th>
+                          <th className="pb-3 uppercase text-right">ACTION</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-neutral-800/60">
+                        {filteredSlots.map((slot) => {
+                          const getStatusStyle = (st: string) => {
+                            switch (st) {
+                              case 'Assigned':
+                                return 'bg-blue-950/80 text-blue-400 border-blue-500/30';
+                              case 'En Route':
+                                return 'bg-amber-950/80 text-amber-400 border-amber-500/30';
+                              case 'Shooting':
+                                return 'bg-red-950/80 text-red-400 border-red-500/30 animate-pulse';
+                              case 'Post-Production':
+                                return 'bg-purple-950/80 text-purple-400 border-purple-500/30';
+                              case 'Completed':
+                                return 'bg-emerald-950/80 text-emerald-400 border-emerald-500/30';
+                              default:
+                                return 'bg-neutral-800 text-neutral-300 border-neutral-700';
+                            }
+                          };
+
+                          return (
+                            <tr key={slot.id} className="hover:bg-neutral-900/50 transition-colors">
+                              <td className="py-4 align-top">
+                                <span className="font-bold text-white block">{slot.id}</span>
+                                <span className="text-neutral-500 text-[10px] block">Ref #{slot.bookingId}</span>
+                              </td>
+
+                              <td className="py-4 align-top">
+                                <span className="font-bold text-white block">{slot.clientName}</span>
+                                <a
+                                  href={`tel:${slot.clientContact}`}
+                                  className="text-[#00cbfe] hover:underline text-[10px] flex items-center gap-1 mt-0.5"
+                                >
+                                  <Phone size={10} /> {slot.clientContact}
+                                </a>
+                              </td>
+
+                              <td className="py-4 align-top">
+                                <span className="text-[#00cbfe] font-bold block">{slot.eventType}</span>
+                                <span className="text-neutral-300 block">{slot.city} • {slot.eventDate}</span>
+                                <span className="text-neutral-500 text-[10px] block truncate max-w-[180px]" title={slot.venueAddress}>
+                                  📍 {slot.venueAddress}
+                                </span>
+                              </td>
+
+                              <td className="py-4 align-top">
+                                <span className="px-2 py-1 bg-neutral-900 border border-neutral-800 text-white rounded font-bold block w-fit">
+                                  {slot.slotTime}
+                                </span>
+                              </td>
+
+                              <td className="py-4 align-top">
+                                <span className="px-2.5 py-1 rounded-lg bg-[#00cbfe]/15 text-[#00cbfe] font-bold border border-[#00cbfe]/30 block w-fit">
+                                  {slot.teamMemberName}
+                                </span>
+                                <span className="text-neutral-500 text-[10px] block mt-1">ID: {slot.teamMemberId}</span>
+                              </td>
+
+                              <td className="py-4 align-top max-w-[200px]">
+                                <span className="text-neutral-300 font-sans text-[11px] block">{slot.equipment}</span>
+                                {slot.notes && (
+                                  <span className="text-neutral-500 text-[10px] italic block mt-1 truncate" title={slot.notes}>
+                                    "{slot.notes}"
+                                  </span>
+                                )}
+                              </td>
+
+                              <td className="py-4 align-top">
+                                {onUpdateSlotStatus ? (
+                                  <select
+                                    value={slot.status}
+                                    onChange={(e) => onUpdateSlotStatus(slot.id, e.target.value as any)}
+                                    className={`px-2.5 py-1 rounded-lg font-bold border text-[11px] outline-none cursor-pointer ${getStatusStyle(
+                                      slot.status
+                                    )}`}
+                                  >
+                                    <option value="Assigned" className="bg-neutral-900 text-white">● Assigned</option>
+                                    <option value="En Route" className="bg-neutral-900 text-white">● En Route</option>
+                                    <option value="Shooting" className="bg-neutral-900 text-white">● Shooting</option>
+                                    <option value="Post-Production" className="bg-neutral-900 text-white">● Post-Production</option>
+                                    <option value="Completed" className="bg-neutral-900 text-white">● Completed</option>
+                                  </select>
+                                ) : (
+                                  <span className={`px-2.5 py-1 rounded-lg font-bold border text-[11px] inline-block ${getStatusStyle(slot.status)}`}>
+                                    ● {slot.status}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-4 text-right align-top">
+                                {onDeleteSlot && (
+                                  <button
+                                    onClick={() => {
+                                      if (confirm(`Are you sure you want to delete the assigned slot for ${slot.clientName}?`)) {
+                                        onDeleteSlot(slot.id);
+                                      }
+                                    }}
+                                    className="p-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-500 rounded-lg transition-colors"
+                                    title="Delete Slot"
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
