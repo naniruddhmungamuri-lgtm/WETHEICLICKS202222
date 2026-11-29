@@ -3,6 +3,7 @@ import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { initialBookings, initialFormConfig, initialPackages, initialReels, initialSlots, initialSocials, initialTeamMembers } from './src/data/initialData';
 import { Booking, FormConfig, Package, Reel, SlotAssignment } from './src/types';
+import { generateRobotsTxt, generateSitemapScriptPayload, generateSitemapXml } from './sitemap.js';
 
 async function startServer() {
   const app = express();
@@ -243,6 +244,30 @@ async function startServer() {
   }
 
   // API ROUTES
+
+  // SEO SITEMAP & ROBOTS ROUTES
+  const resolveBaseUrl = (req: express.Request): string => {
+    if (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL') {
+      return process.env.APP_URL.replace(/\/+$/, '');
+    }
+    const protoHeader = req.headers['x-forwarded-proto'];
+    const proto = Array.isArray(protoHeader) ? protoHeader[0] : (protoHeader || req.protocol || 'https');
+    const hostHeader = req.headers['x-forwarded-host'];
+    const host = Array.isArray(hostHeader) ? hostHeader[0] : (hostHeader || req.get('host') || 'localhost:3000');
+    return `${proto.split(',')[0].trim()}://${host}`;
+  };
+
+  app.get('/sitemap.xml', (req, res) => {
+    res.type('application/xml; charset=utf-8').send(generateSitemapXml(resolveBaseUrl(req)));
+  });
+
+  app.get('/sitemap.js', (req, res) => {
+    res.type('application/javascript; charset=utf-8').send(generateSitemapScriptPayload(resolveBaseUrl(req)));
+  });
+
+  app.get('/robots.txt', (req, res) => {
+    res.type('text/plain; charset=utf-8').send(generateRobotsTxt(resolveBaseUrl(req)));
+  });
 
   // Health check
   app.get('/api/health', (_req, res) => {

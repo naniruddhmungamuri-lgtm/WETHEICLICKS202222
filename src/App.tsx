@@ -154,6 +154,27 @@ export function App() {
     document.body.style.fontFamily = bodyFont;
   }, [formConfig.fontFamily]);
 
+  // DEEP-LINK SUPPORT FOR CLEAN SITEMAP ROUTES
+  useEffect(() => {
+    const routeToSection: Record<string, string> = {
+      '/about': 'why-us-section',
+      '/crew': 'team-section',
+      '/films': 'reels-section',
+      '/packages': 'packages-section',
+      '/reviews': 'reviews-section',
+      '/book': 'booking-section',
+    };
+    const path = window.location.pathname.replace(/\/+$/, '') || '/';
+    const targetId = routeToSection[path] || (window.location.hash ? window.location.hash.slice(1) : '');
+    if (targetId) {
+      const timer = window.setTimeout(() => {
+        const el = document.getElementById(targetId);
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+      }, 150);
+      return () => window.clearTimeout(timer);
+    }
+  }, []);
+
 
   const [authModalPortal, setAuthModalPortal] = useState<'admin' | 'team'>('team');
 
