@@ -12,12 +12,22 @@ import {
   ArrowUpRight,
   Grid,
   Layers,
+  AlertCircle,
 } from 'lucide-react';
 import { Reel } from '../types';
 
 interface ReelsSectionProps {
   reels: Reel[];
   onBookClick?: () => void;
+}
+
+function normalizeDirectVideoUrl(rawUrl?: string): string {
+  if (!rawUrl) return '';
+  const url = rawUrl.trim();
+  if (/dropbox\.com/i.test(url)) {
+    return url.replace(/[?&]dl=0\b/i, '?raw=1').replace(/[?&]dl=1\b/i, '?raw=1');
+  }
+  return url;
 }
 
 function getEmbedUrl(rawUrl?: string): string | null {
@@ -44,14 +54,64 @@ function getEmbedUrl(rawUrl?: string): string | null {
     return `https://www.instagram.com/reel/${igMatch[1]}/embed`;
   }
 
+  // Google Drive shared file link
+  const gdriveMatch = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
+  if (gdriveMatch?.[1]) {
+    return `https://drive.google.com/file/d/${gdriveMatch[1]}/preview`;
+  }
+
   return null;
 }
+
+interface ReelCardVideoProps {
+  src: string;
+  shouldPlay: boolean;
+}
+
+const ReelCardVideo: React.FC<ReelCardVideoProps> = ({ src, shouldPlay }) => {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [src]);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || hasError) return;
+    if (shouldPlay) {
+      el.play().catch(() => {
+        // Ignore browser autoplay block if any
+      });
+    } else {
+      el.pause();
+    }
+  }, [shouldPlay, hasError]);
+
+  if (hasError) {
+    return <div className="absolute inset-0 bg-gradient-to-br from-[#0e1a20] via-[#101010] to-[#050505]" />;
+  }
+
+  return (
+    <video
+      ref={videoRef}
+      src={src}
+      muted
+      loop
+      playsInline
+      preload="metadata"
+      onError={() => setHasError(true)}
+      className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+    />
+  );
+};
 
 export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }) => {
   const [activeReelIndex, setActiveReelIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [selectedTag, setSelectedTag] = useState<string>('All');
   const [videoModalReel, setVideoModalReel] = useState<Reel | null>(null);
+  const [videoLoadError, setVideoLoadError] = useState(false);
   const [viewMode, setViewMode] = useState<'3d' | 'grid'>('3d');
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -82,6 +142,7 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
 
   const handleOpenReel = (reel: Reel) => {
     stopStandaloneAudio();
+    setVideoLoadError(false);
     setVideoModalReel(reel);
   };
 
@@ -163,6 +224,7 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
   };
 
   const modalEmbedUrl = videoModalReel ? getEmbedUrl(videoModalReel.videoUrl) : null;
+  const modalDirectVideoUrl = videoModalReel ? normalizeDirectVideoUrl(videoModalReel.videoUrl) : '';
 
   return (
     <section id="reels-section" className="py-16 sm:py-24 px-3 sm:px-6 md:px-12 bg-[#050505] text-white relative overflow-hidden">
@@ -216,13 +278,24 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
                       allowFullScreen
                     />
                   </div>
+                ) : videoLoadError ? (
+                  <div className="text-center space-y-3 py-12 px-6 max-w-md">
+                    <AlertCircle size={32} className="text-amber-400 mx-auto" />
+                    <p className="text-sm text-white font-heading font-semibold">
+                      Video file is not reachable on this host yet.
+                    </p>
+                    <p className="text-xs text-neutral-400 font-sans leading-relaxed">
+                      If this reel was uploaded locally in Studio preview, redeploy the updated <code className="text-[#00cbfe]">public/uploads</code> folder or use a public Google Drive, YouTube, Vimeo, or direct MP4 URL so it streams on the live domain.
+                    </p>
+                  </div>
                 ) : (
                   <video
-                    key={videoModalReel.videoUrl}
-                    src={videoModalReel.videoUrl}
+                    key={modalDirectVideoUrl}
+                    src={modalDirectVideoUrl}
                     controls
                     autoPlay
                     playsInline
+                    onError={() => setVideoLoadError(true)}
                     className="w-full max-h-[70vh] rounded-2xl bg-black object-contain"
                   />
                 )
@@ -244,7 +317,7 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
                     No video source attached to this reel yet.
                   </p>
                   <p className="text-xs text-neutral-500 font-sans">
-                    Re-upload the MP4 video or paste a video link from Studio Management.
+                    Upload an MP4 file or paste a Google Drive / YouTube / Vimeo link from Studio Management.
                   </p>
                 </div>
               )}
@@ -383,7 +456,8 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
                 if (diff < -Math.floor(total / 2)) diff += total;
                 const isCenter = diff === 0;
                 const style = getCardStyle(index);
-                const isDirectVideo = Boolean(reel.videoUrl && !getEmbedUrl(reel.videoUrl));
+                const directUrl = normalizeDirectVideoUrl(reel.videoUrl);
+                const isDirectVideo = Boolean(directUrl && !getEmbedUrl(directUrl));
 
                 return (
                   <div
@@ -405,15 +479,7 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
                   >
                     {/* Render Actual Uploaded Video Preview or Fallback Backdrop */}
                     {isDirectVideo ? (
-                      <video
-                        src={reel.videoUrl}
-                        muted
-                        loop
-                        playsInline
-                        autoPlay={isCenter}
-                        preload="metadata"
-                        className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-                      />
+                      <ReelCardVideo src={directUrl} shouldPlay={isCenter} />
                     ) : (
                       <div className="absolute inset-0 bg-gradient-to-br from-[#0e1a20] via-[#101010] to-[#050505]" />
                     )}
@@ -434,13 +500,13 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
 
                     <div className="absolute inset-0 flex items-center justify-center z-20 pointer-events-none">
                       <div
-                        className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-white/90 backdrop-blur-md text-[#1B1512] flex items-center justify-center transition-all ${
+                        className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full backdrop-blur-md flex items-center justify-center transition-all ${
                           isCenter
-                            ? 'scale-100 bg-[#00cbfe] text-black shadow-lg'
-                            : 'scale-90 group-hover:scale-105'
+                            ? 'scale-100 bg-black/55 border border-[#00cbfe]/70 text-[#00cbfe] group-hover:bg-[#00cbfe] group-hover:text-black shadow-lg'
+                            : 'scale-90 bg-white/85 text-[#1B1512] group-hover:scale-105'
                         }`}
                       >
-                        <Play size={22} className="ml-1 fill-current" />
+                        <Play size={20} className="ml-0.5 fill-current" />
                       </div>
                     </div>
 
@@ -532,7 +598,8 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
         {viewMode === 'grid' && displayReels.length > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 animate-fade-in">
             {displayReels.map((reel) => {
-              const isDirectVideo = Boolean(reel.videoUrl && !getEmbedUrl(reel.videoUrl));
+              const directUrl = normalizeDirectVideoUrl(reel.videoUrl);
+              const isDirectVideo = Boolean(directUrl && !getEmbedUrl(directUrl));
 
               return (
                 <div
@@ -541,14 +608,7 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
                   className="group relative aspect-[9/16] rounded-3xl overflow-hidden bg-black border border-neutral-800 hover:border-[#00cbfe] transition-all duration-300 cursor-pointer shadow-md hover:shadow-2xl flex flex-col justify-between p-5"
                 >
                   {isDirectVideo ? (
-                    <video
-                      src={reel.videoUrl}
-                      muted
-                      loop
-                      playsInline
-                      preload="metadata"
-                      className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-                    />
+                    <ReelCardVideo src={directUrl} shouldPlay />
                   ) : (
                     <div className="absolute inset-0 bg-gradient-to-br from-[#0e1a20] via-[#101010] to-[#050505]" />
                   )}
@@ -564,8 +624,8 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
                     </span>
                   </div>
 
-                  <div className="relative z-10 self-center my-auto w-14 h-14 rounded-full bg-white/90 text-[#1B1512] flex items-center justify-center group-hover:bg-[#00cbfe] group-hover:text-black transition-all shadow-xl">
-                    <Play size={22} className="ml-1 fill-current" />
+                  <div className="relative z-10 self-center my-auto w-14 h-14 rounded-full bg-black/55 border border-[#00cbfe]/70 text-[#00cbfe] flex items-center justify-center group-hover:bg-[#00cbfe] group-hover:text-black transition-all shadow-xl">
+                    <Play size={22} className="ml-0.5 fill-current" />
                   </div>
 
                   <div className="relative z-10 text-left">

@@ -265,11 +265,11 @@ async function startServer() {
     return 'https://www.wetheiclicks.com';
   };
 
-  app.get(['/sitemap.xml', '/SITEMAP.XML'], (req, res) => {
+  app.get(['/sitemap.xml', '/SITEMAP.XML', '/public/sitemap.xml'], (req, res) => {
     res.type('application/xml; charset=utf-8').send(generateSitemapXml(resolveBaseUrl(req)));
   });
 
-  app.get(['/sitemap.js', '/SITEMAP.JS'], (req, res) => {
+  app.get(['/sitemap.js', '/SITEMAP.JS', '/public/sitemap.js'], (req, res) => {
     res.type('application/javascript; charset=utf-8').send(generateSitemapScriptPayload(resolveBaseUrl(req)));
   });
 

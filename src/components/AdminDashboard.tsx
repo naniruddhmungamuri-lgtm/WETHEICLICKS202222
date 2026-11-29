@@ -287,6 +287,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       },
       body: file,
     });
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      if (res.status === 404) {
+        throw new Error(
+          'Direct file upload requires the studio Node server. On static hosting (Vercel), paste a Google Drive, YouTube, Vimeo, Instagram, or direct MP4 URL below.'
+        );
+      }
+      throw new Error(`Upload failed with status ${res.status}`);
+    }
     const data = await res.json();
     if (!res.ok || !data?.success || !data?.url) {
       throw new Error(data?.error || 'Upload failed');
@@ -2122,14 +2131,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
 
                     <div className="mt-3">
-                      <span className="text-[9px] text-neutral-500 block uppercase mb-1">Or Paste Direct MP4 / Video URL:</span>
+                      <span className="text-[9px] text-neutral-500 block uppercase mb-1">Or Paste Direct MP4 / Google Drive / YouTube / Instagram URL (works everywhere):</span>
                       <input
                         type="text"
-                        placeholder="https://.../video.mp4 or YouTube/Instagram link"
+                        placeholder="https://.../video.mp4 or Google Drive / YouTube / Instagram link"
                         value={reelVideoUrl}
                         onChange={(e) => setReelVideoUrl(e.target.value)}
                         className="w-full bg-neutral-950 border border-neutral-800 text-[10px] rounded-lg px-2.5 py-1.5 text-white outline-none focus:border-[#00cbfe]"
                       />
+                      {reelVideoUrl.startsWith('/uploads/') && (
+                        <p className="text-[10px] text-amber-300 mt-1.5 font-sans">
+                          Saved on preview server ({reelVideoUrl}). Push/redeploy updated files so it plays on www.wetheiclicks.com too.
+                        </p>
+                      )}
                     </div>
                   </div>
 
@@ -2240,7 +2254,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <div key={reel.id} className="bg-[#121212] border border-neutral-800 rounded-2xl overflow-hidden p-4 flex flex-col justify-between group">
                       <div>
                         <div className="relative aspect-[9/16] bg-neutral-950 rounded-xl overflow-hidden mb-3 border border-neutral-800">
-                          {reel.videoUrl && !/youtube\.com|youtu\.be|vimeo\.com|instagram\.com/i.test(reel.videoUrl) ? (
+                          {reel.videoUrl && !/youtube\.com|youtu\.be|vimeo\.com|instagram\.com|drive\.google\.com/i.test(reel.videoUrl) ? (
                             <video
                               src={reel.videoUrl}
                               muted
