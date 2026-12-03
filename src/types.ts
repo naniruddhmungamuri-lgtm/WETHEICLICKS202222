@@ -34,7 +34,9 @@ export interface Reel {
   videoUrl?: string;
   audioUrl?: string; // MP3 Audio URL or Base64
   driveFileId?: string;
-  storageProvider?: 'google-drive' | 'server' | 'external';
+  storagePath?: string;
+  uploadedBy?: string;
+  storageProvider?: 'supabase' | 'firebase' | 'google-drive' | 'server' | 'external';
   views: string;
   duration: string;
   date: string;

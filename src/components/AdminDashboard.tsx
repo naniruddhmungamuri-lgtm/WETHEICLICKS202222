@@ -72,6 +72,21 @@ import {
   extractSpreadsheetId,
   SheetsSyncResult,
 } from '../lib/googleSheets';
+import {
+  auth,
+  firebaseGoogleSignIn,
+  subscribeToFirebaseAuth,
+  uploadReelMediaToFirebaseStorage,
+  deleteReelFromFirebaseStorage,
+} from '../lib/firebase';
+import {
+  getSupabaseStorageStatus,
+  uploadReelMediaToSupabase,
+  listSupabaseReelVideos,
+  deleteReelFromSupabase,
+  SupabaseStorageStatus,
+  SupabaseVideoItem,
+} from '../lib/supabaseStorage';
 
 interface AdminDashboardProps {
   formConfig: FormConfig;
@@ -291,19 +306,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [publishingConfig, setPublishingConfig] = useState(false);
   const [formConfigSuccessMsg, setFormConfigSuccessMsg] = useState('');
 
-  // REEL UPLOAD STATE (GOOGLE DRIVE VIDEO STORAGE + EXTERNAL LINKS)
+  // REEL UPLOAD STATE (SUPABASE STORAGE + FIREBASE + GOOGLE DRIVE + EXTERNAL LINKS)
   const [reelTitle, setReelTitle] = useState('');
   const [reelCategory, setReelCategory] = useState('Cinematic Wedding');
   const [reelAudioUrl, setReelAudioUrl] = useState('');
   const [reelVideoUrl, setReelVideoUrl] = useState('');
   const [reelDriveFileId, setReelDriveFileId] = useState('');
-  const [reelStorageProvider, setReelStorageProvider] = useState<'google-drive' | 'server' | 'external' | undefined>(undefined);
+  const [reelStoragePath, setReelStoragePath] = useState('');
+  const [reelStorageProvider, setReelStorageProvider] = useState<'supabase' | 'firebase' | 'google-drive' | 'server' | 'external' | undefined>(undefined);
   const [reelDuration, setReelDuration] = useState('0:30');
   const [reelTags, setReelTags] = useState('Wedding Film, Cinema, Shot on iPhone');
   const [reelIsPinned, setReelIsPinned] = useState(false);
   const [uploadingReel, setUploadingReel] = useState(false);
   const [uploadingVideoFile, setUploadingVideoFile] = useState(false);
   const [videoUploadProgress, setVideoUploadProgress] = useState(0);
+  const [uploadTargetLabel, setUploadTargetLabel] = useState('Supabase Storage');
   const [uploadingAudioFile, setUploadingAudioFile] = useState(false);
   const [audioFileName, setAudioFileName] = useState('');
   const [videoFileName, setVideoFileName] = useState('');
@@ -312,14 +329,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [autoPublishAfterUpload, setAutoPublishAfterUpload] = useState(true);
   const [syncingDriveReels, setSyncingDriveReels] = useState(false);
 
-  // GOOGLE DRIVE AUTH & PICKER STATE
-  const [driveUser, setDriveUser] = useState<User | null>(null);
+  // SUPABASE STORAGE STATE & PICKER
+  const [supabaseStatus, setSupabaseStatus] = useState<SupabaseStorageStatus | null>(null);
+  const [checkingSupabase, setCheckingSupabase] = useState(false);
+  const [showSupabasePicker, setShowSupabasePicker] = useState(false);
+  const [supabaseVideos, setSupabaseVideos] = useState<SupabaseVideoItem[]>([]);
+  const [loadingSupabaseVideos, setLoadingSupabaseVideos] = useState(false);
+  const [syncingSupabaseReels, setSyncingSupabaseReels] = useState(false);
+
+  // FIREBASE & GOOGLE DRIVE AUTH + PICKER STATE
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(() => auth.currentUser);
+  const [driveUser, setDriveUser] = useState<User | null>(() => auth.currentUser);
   const [driveAccessToken, setDriveAccessToken] = useState<string | null>(() => getDriveAccessToken());
   const [needsDriveAuth, setNeedsDriveAuth] = useState<boolean>(() => !getDriveAccessToken());
   const [isConnectingDrive, setIsConnectingDrive] = useState(false);
   const [showDrivePicker, setShowDrivePicker] = useState(false);
   const [driveVideos, setDriveVideos] = useState<DriveVideoItem[]>([]);
   const [loadingDriveVideos, setLoadingDriveVideos] = useState(false);
+
+  const publishedSupabaseSet = React.useMemo(() => {
+    const refs = new Set<string>();
+    reels.forEach((r) => {
+      if (r.storagePath) refs.add(r.storagePath.trim());
+      if (r.videoUrl) refs.add(r.videoUrl.trim());
+    });
+    return refs;
+  }, [reels]);
+
+  const unpublishedSupabaseVideos = React.useMemo(
+    () =>
+      supabaseVideos.filter(
+        (v) => !publishedSupabaseSet.has(v.path) && !publishedSupabaseSet.has(v.publicUrl)
+      ),
+    [supabaseVideos, publishedSupabaseSet]
+  );
 
   const publishedDriveIds = React.useMemo(() => {
     const ids = new Set<string>();
@@ -336,9 +379,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     [driveVideos, publishedDriveIds]
   );
 
-  // MANDATORY CONFIRMATION DIALOG FOR DELETING REELS / GOOGLE DRIVE FILES
+  // MANDATORY CONFIRMATION DIALOG FOR DELETING REELS / CLOUD STORAGE FILES
   const [reelPendingDelete, setReelPendingDelete] = useState<Reel | null>(null);
   const [deletingReelAction, setDeletingReelAction] = useState(false);
+
+  const refreshSupabaseStatus = React.useCallback(async () => {
+    setCheckingSupabase(true);
+    try {
+      const status = await getSupabaseStorageStatus();
+      setSupabaseStatus(status);
+      if (status.configured && status.ready) {
+        try {
+          const files = await listSupabaseReelVideos();
+          setSupabaseVideos(files);
+        } catch {
+          // Non-blocking background list fetch
+        }
+      }
+    } finally {
+      setCheckingSupabase(false);
+    }
+  }, []);
 
   const fetchDriveVideosSilently = React.useCallback(async (token: string) => {
     try {
@@ -353,56 +414,90 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   }, []);
 
   React.useEffect(() => {
+    const unsubFirebase = subscribeToFirebaseAuth((user) => {
+      setFirebaseUser(user);
+      if (user) {
+        setDriveUser(user);
+      }
+    });
     const unsubscribe = initDriveAuth(
       (user, token) => {
+        setFirebaseUser(user);
         setDriveUser(user);
         setDriveAccessToken(token);
         setNeedsDriveAuth(false);
         fetchDriveVideosSilently(token);
       },
       () => {
-        setDriveUser(null);
         setDriveAccessToken(null);
         setNeedsDriveAuth(true);
       }
     );
-    return () => unsubscribe();
+    return () => {
+      unsubFirebase();
+      unsubscribe();
+    };
   }, [fetchDriveVideosSilently]);
 
   React.useEffect(() => {
     if (activeTab === 'reels') {
+      if (!supabaseStatus && !checkingSupabase) {
+        refreshSupabaseStatus();
+      }
       const token = driveAccessToken || getDriveAccessToken();
       if (token && driveVideos.length === 0 && !loadingDriveVideos) {
         fetchDriveVideosSilently(token);
       }
     }
-  }, [activeTab, driveAccessToken, driveVideos.length, loadingDriveVideos, fetchDriveVideosSilently]);
+  }, [
+    activeTab,
+    supabaseStatus,
+    checkingSupabase,
+    refreshSupabaseStatus,
+    driveAccessToken,
+    driveVideos.length,
+    loadingDriveVideos,
+    fetchDriveVideosSilently,
+  ]);
 
   const handleConnectGoogleDrive = async () => {
     setIsConnectingDrive(true);
     setReelErrorMsg('');
     try {
-      const result = await googleDriveSignIn();
+      const result = await firebaseGoogleSignIn({ requestWorkspaceScopes: true });
+      setFirebaseUser(result.user);
       setDriveUser(result.user);
-      setDriveAccessToken(result.accessToken);
-      setNeedsDriveAuth(false);
-      fetchDriveVideosSilently(result.accessToken);
+      if (result.accessToken) {
+        setDriveAccessToken(result.accessToken);
+        setNeedsDriveAuth(false);
+        fetchDriveVideosSilently(result.accessToken);
+      } else {
+        const fallbackDrive = await googleDriveSignIn();
+        setFirebaseUser(fallbackDrive.user);
+        setDriveUser(fallbackDrive.user);
+        setDriveAccessToken(fallbackDrive.accessToken);
+        setNeedsDriveAuth(false);
+        fetchDriveVideosSilently(fallbackDrive.accessToken);
+      }
+      setReelSuccessMsg(
+        `Signed in via Firebase Google Auth (${result.user.email || result.user.displayName || 'Studio Account'}).`
+      );
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code || '';
       const msg = err instanceof Error ? err.message : '';
       if (code === 'auth/unauthorized-domain' || msg.includes('auth/unauthorized-domain')) {
         const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
         setReelErrorMsg(
-          `Google Sign-In is blocked on "${host}" because it is not listed in Firebase Authorized Domains. Add "${host}" under Firebase Authentication → Settings → Authorized domains, or use Direct Server Upload / Paste Video Link below.`
+          `Google Sign-In is blocked on "${host}" because it is not listed in Firebase Authorized Domains. Add "${host}" under Firebase Authentication → Settings → Authorized domains.`
         );
       } else if (code === 'auth/popup-blocked' || msg.includes('popup-blocked')) {
         setReelErrorMsg(
-          'Browser blocked the Google Sign-In popup. Allow popups for this site and retry, or use Direct Server Upload / Paste Video Link below.'
+          'Browser blocked the Google Sign-In popup. Allow popups for this site and retry.'
         );
       } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         setReelErrorMsg('Google Sign-In was closed before finishing. Click Sign in with Google to retry.');
       } else {
-        setReelErrorMsg(msg || 'Unable to connect Google Drive. Please try again.');
+        setReelErrorMsg(msg || 'Unable to complete Google Sign-In. Please try again.');
       }
     } finally {
       setIsConnectingDrive(false);
@@ -411,6 +506,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleDisconnectGoogleDrive = async () => {
     await driveLogout();
+    setFirebaseUser(null);
     setDriveUser(null);
     setDriveAccessToken(null);
     setNeedsDriveAuth(true);
@@ -575,6 +671,96 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setSyncingDriveReels(false);
   };
 
+  // SUPABASE STORAGE LIBRARY PICKER & SYNC HANDLERS
+  const handleLoadSupabaseVideos = async () => {
+    setLoadingSupabaseVideos(true);
+    setReelErrorMsg('');
+    try {
+      const files = await listSupabaseReelVideos();
+      setSupabaseVideos(files);
+      setShowSupabasePicker(true);
+    } catch (err) {
+      setReelErrorMsg(err instanceof Error ? err.message : 'Unable to load Supabase Storage videos.');
+    } finally {
+      setLoadingSupabaseVideos(false);
+    }
+  };
+
+  const handleSelectSupabaseVideo = (item: SupabaseVideoItem) => {
+    setReelVideoUrl(item.publicUrl);
+    setReelDriveFileId('');
+    setReelStoragePath(item.path);
+    setReelStorageProvider('supabase');
+    setVideoFileName(item.name);
+    if (!reelTitle.trim()) {
+      setReelTitle(formatTitleFromFilename(item.name));
+    }
+    setShowSupabasePicker(false);
+    setReelErrorMsg('');
+  };
+
+  const handlePublishSingleSupabaseVideo = async (item: SupabaseVideoItem) => {
+    if (syncingSupabaseReels) return;
+    setSyncingSupabaseReels(true);
+    setReelErrorMsg('');
+    setReelSuccessMsg('');
+    const ok = await onAddReel({
+      title: formatTitleFromFilename(item.name),
+      category: reelCategory.trim() || 'Cinematic Wedding',
+      coverImage: '',
+      audioUrl: '',
+      videoUrl: item.publicUrl,
+      storagePath: item.path,
+      storageProvider: 'supabase',
+      uploadedBy: firebaseUser?.email || auth.currentUser?.email || '',
+      tags: reelTags ? reelTags.split(',').map((t) => t.trim()).filter(Boolean) : ['Wedding Film', 'Cinema', 'Shot on iPhone'],
+      isPinned: false,
+      views: '0',
+      duration: '0:30',
+    });
+    if (ok) {
+      setReelSuccessMsg(`Published "${formatTitleFromFilename(item.name)}" from Supabase live to your website!`);
+    } else {
+      setReelErrorMsg('Failed to save Supabase video to Firestore. Please try again.');
+    }
+    setSyncingSupabaseReels(false);
+  };
+
+  const handleSyncAllSupabaseReels = async () => {
+    if (unpublishedSupabaseVideos.length === 0 || syncingSupabaseReels) return;
+    setSyncingSupabaseReels(true);
+    setReelErrorMsg('');
+    setReelSuccessMsg('');
+    let publishedCount = 0;
+
+    for (const item of unpublishedSupabaseVideos) {
+      const ok = await onAddReel({
+        title: formatTitleFromFilename(item.name),
+        category: reelCategory.trim() || 'Cinematic Wedding',
+        coverImage: '',
+        audioUrl: '',
+        videoUrl: item.publicUrl,
+        storagePath: item.path,
+        storageProvider: 'supabase',
+        uploadedBy: firebaseUser?.email || auth.currentUser?.email || '',
+        tags: ['Wedding Film', 'Cinema', 'Shot on iPhone'],
+        isPinned: false,
+        views: '0',
+        duration: '0:30',
+      });
+      if (ok) publishedCount++;
+    }
+
+    if (publishedCount > 0) {
+      setReelSuccessMsg(
+        `Published ${publishedCount} Supabase Storage video${publishedCount > 1 ? 's' : ''} live to your website!`
+      );
+    } else {
+      setReelErrorMsg('Unable to publish Supabase videos to Firestore. Please try again.');
+    }
+    setSyncingSupabaseReels(false);
+  };
+
   const uploadMediaFileToServer = async (file: File): Promise<string> => {
     const res = await fetch('/api/uploads/reel-media', {
       method: 'POST',
@@ -588,7 +774,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     if (!contentType.includes('application/json')) {
       if (res.status === 404) {
         throw new Error(
-          'This host serves static files only. Sign in with Google above or paste a Google Drive / YouTube / Vimeo link.'
+          'This host serves static files only. Configure Supabase Storage secrets or connect Google Drive.'
         );
       }
       throw new Error(`Upload failed with status ${res.status}`);
@@ -600,7 +786,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return data.url as string;
   };
 
-  // Audio File Upload Handler (uses Google Drive when connected, otherwise server fallback)
+  // Audio File Upload Handler (Supabase Storage -> Google Drive -> Firebase Storage -> Server fallback)
   const handleAudioFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -608,6 +794,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setAudioFileName(file.name);
     setUploadingAudioFile(true);
     try {
+      if (supabaseStatus?.configured) {
+        try {
+          const sbAudio = await uploadReelMediaToSupabase(file, { folder: 'reel-audio' });
+          setReelAudioUrl(sbAudio.publicUrl);
+          return;
+        } catch {
+          // Fall through to Google Drive / Firebase / Server
+        }
+      }
+
       const token = driveAccessToken || getDriveAccessToken();
       if (token) {
         const uploaded = await uploadMediaToGoogleDrive(file, token, {
@@ -615,8 +811,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         });
         setReelAudioUrl(uploaded.shareUrl);
       } else {
-        const uploadedUrl = await uploadMediaFileToServer(file);
-        setReelAudioUrl(uploadedUrl);
+        try {
+          const fbAudio = await uploadReelMediaToFirebaseStorage(file, { folder: 'reel-audio' });
+          setReelAudioUrl(fbAudio.downloadUrl);
+        } catch {
+          const uploadedUrl = await uploadMediaFileToServer(file);
+          setReelAudioUrl(uploadedUrl);
+        }
       }
     } catch (err) {
       if (err instanceof Error && err.message === 'DRIVE_AUTH_EXPIRED') {
@@ -634,7 +835,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  // Direct Host Fallback Video Upload Handler (works without Google Drive Sign-In on Express/Node hosts)
+  // Direct Host Fallback Video Upload Handler (works without cloud storage on Express/Node hosts)
   const handleDirectServerVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -643,11 +844,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setReelSuccessMsg('');
 
     if (file.size > 145 * 1024 * 1024) {
-      setReelErrorMsg('Direct host upload supports files up to 145 MB. Use Google Drive for larger files.');
+      setReelErrorMsg('Direct host upload supports files up to 145 MB. Use Supabase Storage or Google Drive for larger files.');
       return;
     }
 
     setVideoFileName(file.name);
+    setUploadTargetLabel('Host Server');
     setUploadingVideoFile(true);
     setVideoUploadProgress(25);
 
@@ -667,6 +869,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           audioUrl: reelAudioUrl.trim(),
           videoUrl: uploadedUrl,
           storageProvider: 'server',
+          uploadedBy: firebaseUser?.email || auth.currentUser?.email || '',
           tags: reelTags ? reelTags.split(',').map((t) => t.trim()).filter(Boolean) : ['ICLICKS', 'ShotOniPhone', '4KCinema'],
           isPinned: reelIsPinned,
           views: '0',
@@ -679,6 +882,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           setReelAudioUrl('');
           setReelVideoUrl('');
           setReelDriveFileId('');
+          setReelStoragePath('');
           setReelStorageProvider(undefined);
           setReelDuration('0:30');
           setAudioFileName('');
@@ -690,6 +894,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       setReelVideoUrl(uploadedUrl);
       setReelDriveFileId('');
+      setReelStoragePath('');
       setReelStorageProvider('server');
       if (!reelTitle.trim()) {
         setReelTitle(derivedTitle);
@@ -699,8 +904,269 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setVideoFileName('');
       setReelVideoUrl('');
       setReelDriveFileId('');
+      setReelStoragePath('');
       setReelStorageProvider(undefined);
       setReelErrorMsg(err instanceof Error ? err.message : 'Unable to upload video to server.');
+    } finally {
+      setUploadingVideoFile(false);
+      setVideoUploadProgress(0);
+    }
+  };
+
+  // Primary Supabase Storage Video Upload Handler (falls back gracefully to Firebase -> Google Drive -> Host Server if Supabase secrets aren't set yet)
+  const handlePrimaryReelVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setReelErrorMsg('');
+    setReelSuccessMsg('');
+
+    setVideoFileName(file.name);
+    setUploadTargetLabel('Supabase Storage');
+    setUploadingVideoFile(true);
+    setVideoUploadProgress(2);
+
+    const detectedDuration = await probeVideoDuration(file);
+    setReelDuration(detectedDuration);
+    const derivedTitle = reelTitle.trim() || formatTitleFromFilename(file.name);
+
+    const resetReelComposer = () => {
+      setReelTitle('');
+      setReelAudioUrl('');
+      setReelVideoUrl('');
+      setReelDriveFileId('');
+      setReelStoragePath('');
+      setReelStorageProvider(undefined);
+      setReelDuration('0:30');
+      setAudioFileName('');
+      setVideoFileName('');
+      setReelIsPinned(false);
+    };
+
+    try {
+      // 1. Primary: Supabase Storage
+      try {
+        const sbUploaded = await uploadReelMediaToSupabase(file, {
+          folder: 'reels',
+          onProgress: (pct) => setVideoUploadProgress(pct),
+        });
+
+        setSupabaseVideos((prev) => [
+          {
+            name: file.name,
+            path: sbUploaded.storagePath,
+            size: sbUploaded.sizeBytes,
+            createdAt: new Date().toISOString(),
+            mimeType: sbUploaded.contentType,
+            publicUrl: sbUploaded.publicUrl,
+          },
+          ...prev,
+        ]);
+
+        if (autoPublishAfterUpload) {
+          const published = await onAddReel({
+            title: derivedTitle,
+            category: reelCategory.trim() || 'Cinematic Showcase',
+            coverImage: '',
+            audioUrl: reelAudioUrl.trim(),
+            videoUrl: sbUploaded.publicUrl,
+            storagePath: sbUploaded.storagePath,
+            uploadedBy: firebaseUser?.email || auth.currentUser?.email || '',
+            storageProvider: 'supabase',
+            tags: reelTags ? reelTags.split(',').map((t) => t.trim()).filter(Boolean) : ['ICLICKS', 'ShotOniPhone', '4KCinema'],
+            isPinned: reelIsPinned,
+            views: '0',
+            duration: detectedDuration,
+          });
+
+          if (published) {
+            setReelSuccessMsg(`Video Reel "${derivedTitle}" uploaded to Supabase Storage & published live to website!`);
+            resetReelComposer();
+            return;
+          }
+        }
+
+        setReelVideoUrl(sbUploaded.publicUrl);
+        setReelDriveFileId('');
+        setReelStoragePath(sbUploaded.storagePath);
+        setReelStorageProvider('supabase');
+        if (!reelTitle.trim()) {
+          setReelTitle(derivedTitle);
+        }
+        setReelSuccessMsg(
+          autoPublishAfterUpload
+            ? 'Uploaded to Supabase Storage, but Firestore save failed. Click "PUBLISH VIDEO REEL" below to retry.'
+            : 'Uploaded to Supabase Storage. Click "PUBLISH VIDEO REEL" below to post it live.'
+        );
+        return;
+      } catch (sbErr) {
+        const sbMsg = sbErr instanceof Error ? sbErr.message : '';
+        if (!sbMsg.includes('SUPABASE_NOT_CONFIGURED')) {
+          throw sbErr;
+        }
+      }
+
+      // 2. Fallback if Supabase secrets are not set yet: try Firebase Storage
+      try {
+        setUploadTargetLabel('Firebase Storage');
+        setVideoUploadProgress(4);
+        const fbUploaded = await uploadReelMediaToFirebaseStorage(file, {
+          folder: 'reels',
+          onProgress: (pct) => setVideoUploadProgress(pct),
+        });
+
+        if (autoPublishAfterUpload) {
+          const published = await onAddReel({
+            title: derivedTitle,
+            category: reelCategory.trim() || 'Cinematic Showcase',
+            coverImage: '',
+            audioUrl: reelAudioUrl.trim(),
+            videoUrl: fbUploaded.downloadUrl,
+            storagePath: fbUploaded.storagePath,
+            uploadedBy: fbUploaded.uploadedBy || firebaseUser?.email || auth.currentUser?.email || '',
+            storageProvider: 'firebase',
+            tags: reelTags ? reelTags.split(',').map((t) => t.trim()).filter(Boolean) : ['ICLICKS', 'ShotOniPhone', '4KCinema'],
+            isPinned: reelIsPinned,
+            views: '0',
+            duration: detectedDuration,
+          });
+          if (published) {
+            setReelSuccessMsg(`Video Reel "${derivedTitle}" uploaded to Firebase Storage & published live to website!`);
+            resetReelComposer();
+            return;
+          }
+        }
+
+        setReelVideoUrl(fbUploaded.downloadUrl);
+        setReelDriveFileId('');
+        setReelStoragePath(fbUploaded.storagePath);
+        setReelStorageProvider('firebase');
+        if (!reelTitle.trim()) setReelTitle(derivedTitle);
+        setReelSuccessMsg('Uploaded to Firebase Storage. Click "PUBLISH VIDEO REEL" below to post live.');
+        return;
+      } catch (fbErr) {
+        const fbMsg = fbErr instanceof Error ? fbErr.message : '';
+        if (!fbMsg.includes('FIREBASE_STORAGE_UNAVAILABLE')) {
+          throw fbErr;
+        }
+      }
+
+      // 3. Fallback: Google Drive if signed in
+      const token = driveAccessToken || getDriveAccessToken();
+      if (token) {
+        try {
+          setUploadTargetLabel('Google Drive');
+          setVideoUploadProgress(5);
+          const driveUploaded = await uploadMediaToGoogleDrive(file, token, {
+            folderName: 'iCLICKS Reels',
+            onProgress: (pct) => setVideoUploadProgress(pct),
+          });
+
+          setDriveVideos((prev) =>
+            prev.some((v) => v.id === driveUploaded.fileId)
+              ? prev
+              : [
+                  {
+                    id: driveUploaded.fileId,
+                    name: driveUploaded.name,
+                    mimeType: driveUploaded.mimeType,
+                    size: driveUploaded.sizeBytes ? String(driveUploaded.sizeBytes) : undefined,
+                    createdTime: new Date().toISOString(),
+                    shareUrl: driveUploaded.shareUrl,
+                    embedUrl: driveUploaded.embedUrl,
+                    streamUrl: driveUploaded.streamUrl,
+                    thumbnailUrl: driveUploaded.thumbnailUrl,
+                  },
+                  ...prev,
+                ]
+          );
+
+          if (autoPublishAfterUpload) {
+            const published = await onAddReel({
+              title: derivedTitle,
+              category: reelCategory.trim() || 'Cinematic Showcase',
+              coverImage: '',
+              audioUrl: reelAudioUrl.trim(),
+              videoUrl: driveUploaded.shareUrl,
+              driveFileId: driveUploaded.fileId,
+              uploadedBy: firebaseUser?.email || auth.currentUser?.email || '',
+              storageProvider: 'google-drive',
+              tags: reelTags ? reelTags.split(',').map((t) => t.trim()).filter(Boolean) : ['ICLICKS', 'ShotOniPhone', '4KCinema'],
+              isPinned: reelIsPinned,
+              views: '0',
+              duration: detectedDuration,
+            });
+            if (published) {
+              setReelSuccessMsg(
+                `Video Reel "${derivedTitle}" uploaded via Google Drive & published live! (Add SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY in Secrets to store directly in Supabase.)`
+              );
+              resetReelComposer();
+              return;
+            }
+          }
+
+          setReelVideoUrl(driveUploaded.shareUrl);
+          setReelDriveFileId(driveUploaded.fileId);
+          setReelStoragePath('');
+          setReelStorageProvider('google-drive');
+          if (!reelTitle.trim()) setReelTitle(derivedTitle);
+          setReelSuccessMsg('Uploaded via Google Drive. Click "PUBLISH VIDEO REEL" below to post live.');
+          return;
+        } catch (driveErr) {
+          if (driveErr instanceof Error && driveErr.message === 'DRIVE_AUTH_EXPIRED') {
+            setDriveAccessToken(null);
+            setNeedsDriveAuth(true);
+          }
+        }
+      }
+
+      // 4. Final fallback: Direct Host Server
+      try {
+        setUploadTargetLabel('Host Server');
+        setVideoUploadProgress(40);
+        const serverUrl = await uploadMediaFileToServer(file);
+        setVideoUploadProgress(100);
+        if (autoPublishAfterUpload) {
+          const published = await onAddReel({
+            title: derivedTitle,
+            category: reelCategory.trim() || 'Cinematic Showcase',
+            coverImage: '',
+            audioUrl: reelAudioUrl.trim(),
+            videoUrl: serverUrl,
+            uploadedBy: firebaseUser?.email || auth.currentUser?.email || '',
+            storageProvider: 'server',
+            tags: reelTags ? reelTags.split(',').map((t) => t.trim()).filter(Boolean) : ['ICLICKS', 'ShotOniPhone', '4KCinema'],
+            isPinned: reelIsPinned,
+            views: '0',
+            duration: detectedDuration,
+          });
+          if (published) {
+            setReelSuccessMsg(
+              `Video Reel "${derivedTitle}" uploaded & published live! (Add SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY in Secrets for permanent Supabase CDN storage.)`
+            );
+            resetReelComposer();
+            return;
+          }
+        }
+        setReelVideoUrl(serverUrl);
+        setReelDriveFileId('');
+        setReelStoragePath('');
+        setReelStorageProvider('server');
+        if (!reelTitle.trim()) setReelTitle(derivedTitle);
+        setReelSuccessMsg('Uploaded to host server. Click "PUBLISH VIDEO REEL" below to post live.');
+      } catch {
+        setVideoFileName('');
+        setReelErrorMsg(
+          'Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in AI Studio Secrets for Supabase Storage, or click "Sign in with Google" to upload via Google Drive.'
+        );
+      }
+    } catch (err) {
+      setVideoFileName('');
+      setReelVideoUrl('');
+      setReelDriveFileId('');
+      setReelStoragePath('');
+      setReelStorageProvider(undefined);
+      setReelErrorMsg(err instanceof Error ? err.message : 'Unable to upload video reel.');
     } finally {
       setUploadingVideoFile(false);
       setVideoUploadProgress(0);
@@ -718,11 +1184,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const token = driveAccessToken || getDriveAccessToken();
     if (!token) {
       setNeedsDriveAuth(true);
-      setReelErrorMsg('Please sign in with Google first to upload to Google Drive, or use Direct Host Upload below.');
+      setReelErrorMsg('Please sign in with Google first to upload to Google Drive, or use Supabase Storage Upload.');
       return;
     }
 
     setVideoFileName(file.name);
+    setUploadTargetLabel('Google Drive');
     setUploadingVideoFile(true);
     setVideoUploadProgress(1);
 
@@ -762,6 +1229,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           audioUrl: reelAudioUrl.trim(),
           videoUrl: uploaded.shareUrl,
           driveFileId: uploaded.fileId,
+          uploadedBy: firebaseUser?.email || auth.currentUser?.email || '',
           storageProvider: 'google-drive',
           tags: reelTags ? reelTags.split(',').map((t) => t.trim()).filter(Boolean) : ['ICLICKS', 'ShotOniPhone', '4KCinema'],
           isPinned: reelIsPinned,
@@ -775,6 +1243,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           setReelAudioUrl('');
           setReelVideoUrl('');
           setReelDriveFileId('');
+          setReelStoragePath('');
           setReelStorageProvider(undefined);
           setReelDuration('0:30');
           setAudioFileName('');
@@ -791,6 +1260,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       setReelVideoUrl(uploaded.shareUrl);
       setReelDriveFileId(uploaded.fileId);
+      setReelStoragePath('');
       setReelStorageProvider('google-drive');
       if (!reelTitle.trim()) {
         setReelTitle(derivedTitle);
@@ -806,6 +1276,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setVideoFileName('');
       setReelVideoUrl('');
       setReelDriveFileId('');
+      setReelStoragePath('');
       setReelStorageProvider(undefined);
       if (err instanceof Error && err.message === 'DRIVE_AUTH_EXPIRED') {
         setDriveAccessToken(null);
@@ -820,14 +1291,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const handleConfirmDeleteReel = async (deleteFromDriveToo: boolean) => {
+  const handleConfirmDeleteReel = async (deleteRemoteFileToo: boolean) => {
     if (!reelPendingDelete) return;
     setDeletingReelAction(true);
     setReelErrorMsg('');
     const driveId = reelPendingDelete.driveFileId || extractGoogleDriveFileId(reelPendingDelete.videoUrl);
+    const remoteStoragePath = reelPendingDelete.storagePath;
+    const isSupabaseReel =
+      reelPendingDelete.storageProvider === 'supabase' ||
+      Boolean(reelPendingDelete.videoUrl?.includes('.supabase.co/storage/'));
 
     try {
-      if (deleteFromDriveToo && driveId) {
+      if (deleteRemoteFileToo && remoteStoragePath) {
+        if (isSupabaseReel) {
+          await deleteReelFromSupabase(remoteStoragePath);
+          setSupabaseVideos((prev) => prev.filter((v) => v.path !== remoteStoragePath));
+        } else {
+          await deleteReelFromFirebaseStorage(remoteStoragePath);
+        }
+      }
+
+      if (deleteRemoteFileToo && driveId) {
         const token = driveAccessToken || getDriveAccessToken();
         if (!token) {
           setNeedsDriveAuth(true);
@@ -841,8 +1325,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       const ok = await onDeleteReel(reelPendingDelete.id);
       if (ok) {
         setReelSuccessMsg(
-          deleteFromDriveToo && driveId
-            ? `Reel "${reelPendingDelete.title}" removed from website and Google Drive.`
+          deleteRemoteFileToo && (driveId || remoteStoragePath)
+            ? `Reel "${reelPendingDelete.title}" removed from website and ${
+                driveId ? 'Google Drive' : isSupabaseReel ? 'Supabase Storage' : 'Firebase Storage'
+              }.`
             : `Reel "${reelPendingDelete.title}" removed from website.`
         );
         setReelPendingDelete(null);
@@ -855,7 +1341,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         setNeedsDriveAuth(true);
         setReelErrorMsg('Google Drive session expired. Sign in with Google again to delete the Drive file.');
       } else {
-        setReelErrorMsg(err instanceof Error ? err.message : 'Could not delete Google Drive file.');
+        setReelErrorMsg(err instanceof Error ? err.message : 'Could not delete remote media file.');
       }
     } finally {
       setDeletingReelAction(false);
@@ -1335,9 +1821,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
 
     const detectedDriveId = reelDriveFileId.trim() || extractGoogleDriveFileId(finalVideoUrl) || '';
+    const isSupabaseStorageUrl = finalVideoUrl.includes('.supabase.co/storage/');
+    const isFirebaseStorageUrl = finalVideoUrl.includes('firebasestorage.googleapis.com');
     const resolvedProvider: Reel['storageProvider'] =
       reelStorageProvider ||
-      (detectedDriveId ? 'google-drive' : finalVideoUrl.startsWith('/uploads/') ? 'server' : 'external');
+      (isSupabaseStorageUrl
+        ? 'supabase'
+        : isFirebaseStorageUrl
+        ? 'firebase'
+        : detectedDriveId
+        ? 'google-drive'
+        : finalVideoUrl.startsWith('/uploads/')
+        ? 'server'
+        : 'external');
 
     setUploadingReel(true);
 
@@ -1348,6 +1844,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       audioUrl: finalAudioUrl,
       videoUrl: finalVideoUrl,
       ...(detectedDriveId ? { driveFileId: detectedDriveId } : {}),
+      ...(reelStoragePath ? { storagePath: reelStoragePath } : {}),
+      ...(firebaseUser?.email || auth.currentUser?.email
+        ? { uploadedBy: firebaseUser?.email || auth.currentUser?.email || '' }
+        : {}),
       storageProvider: resolvedProvider,
       tags: reelTags ? reelTags.split(',').map((t) => t.trim()).filter(Boolean) : ['ICLICKS', 'ShotOniPhone', '4KCinema'],
       isPinned: reelIsPinned,
@@ -1361,6 +1861,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setReelAudioUrl('');
       setReelVideoUrl('');
       setReelDriveFileId('');
+      setReelStoragePath('');
       setReelStorageProvider(undefined);
       setReelDuration('0:30');
       setAudioFileName('');
@@ -2660,6 +3161,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <div className="glass-subtle rounded-xl p-3.5 text-xs space-y-1">
                     <p className="text-white font-semibold">{reelPendingDelete.title}</p>
                     <p className="text-slate-400">{reelPendingDelete.category}</p>
+                    {reelPendingDelete.storagePath && (
+                      <p className="text-[#00cbfe] text-[11px] pt-1 break-all">
+                        {reelPendingDelete.storageProvider === 'supabase' ||
+                        reelPendingDelete.videoUrl?.includes('.supabase.co/storage/')
+                          ? 'Supabase Storage path: '
+                          : 'Firebase Storage path: '}
+                        {reelPendingDelete.storagePath}
+                      </p>
+                    )}
                     {(reelPendingDelete.driveFileId || extractGoogleDriveFileId(reelPendingDelete.videoUrl)) && (
                       <p className="text-[#00cbfe] text-[11px] pt-1">
                         Linked Google Drive file ID:{' '}
@@ -2669,8 +3179,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
 
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    {(reelPendingDelete.driveFileId || extractGoogleDriveFileId(reelPendingDelete.videoUrl))
-                      ? 'Choose whether to remove this reel only from your website or permanently delete the video file from your Google Drive as well.'
+                    {reelPendingDelete.storagePath || reelPendingDelete.driveFileId || extractGoogleDriveFileId(reelPendingDelete.videoUrl)
+                      ? `Choose whether to remove this reel only from your website or permanently delete the video file from ${
+                          reelPendingDelete.storagePath
+                            ? reelPendingDelete.storageProvider === 'supabase' ||
+                              reelPendingDelete.videoUrl?.includes('.supabase.co/storage/')
+                              ? 'Supabase Storage'
+                              : 'Firebase Storage'
+                            : 'Google Drive'
+                        } as well.`
                       : 'Are you sure you want to remove this reel from your website showcase?'}
                   </p>
 
@@ -2691,14 +3208,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     >
                       {deletingReelAction ? 'Deleting...' : 'Remove from Website Only'}
                     </button>
-                    {(reelPendingDelete.driveFileId || extractGoogleDriveFileId(reelPendingDelete.videoUrl)) && (
+                    {(reelPendingDelete.storagePath ||
+                      reelPendingDelete.driveFileId ||
+                      extractGoogleDriveFileId(reelPendingDelete.videoUrl)) && (
                       <button
                         type="button"
                         disabled={deletingReelAction}
                         onClick={() => handleConfirmDeleteReel(true)}
                         className="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold flex-1"
                       >
-                        {deletingReelAction ? 'Deleting...' : 'Delete from Website & Drive'}
+                        {deletingReelAction
+                          ? 'Deleting...'
+                          : reelPendingDelete.storagePath
+                          ? reelPendingDelete.storageProvider === 'supabase' ||
+                            reelPendingDelete.videoUrl?.includes('.supabase.co/storage/')
+                            ? 'Delete from Website & Supabase'
+                            : 'Delete from Website & Firebase'
+                          : 'Delete from Website & Drive'}
                       </button>
                     )}
                   </div>
@@ -2713,64 +3239,259 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <Film className="text-[#00cbfe]" /> Post New Video Reel
                   </h3>
                   <p className="text-xs text-slate-400 font-mono mt-1">
-                    Upload MP4, MOV, or WebM videos directly to Google Drive so they play on both preview and www.wetheiclicks.com.
+                    Upload MP4, MOV, or WebM videos directly to Supabase Storage (1 GB free, no credit card) and auto-publish to Firestore.
                   </p>
                 </div>
               </div>
 
-              {/* GOOGLE DRIVE STORAGE CONNECTION BAR */}
-              <div className="mb-6 p-4 rounded-2xl glass-subtle border-[#00cbfe]/30 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              {/* SUPABASE REELS STORAGE CONNECTION BAR */}
+              <div className="mb-4 p-4 rounded-2xl glass-subtle border-emerald-400/30 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div className="flex items-start sm:items-center gap-3">
-                  <div className={`p-2.5 rounded-xl border ${!needsDriveAuth && driveAccessToken ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-400' : 'glass-accent text-[#00cbfe]'}`}>
-                    <HardDrive size={20} />
+                  <div
+                    className={`p-2.5 rounded-xl border ${
+                      supabaseStatus?.configured && supabaseStatus?.ready
+                        ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-400'
+                        : 'bg-[#00cbfe]/15 border-[#00cbfe]/40 text-[#00cbfe]'
+                    }`}
+                  >
+                    <Cloud size={20} />
                   </div>
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-bold text-white font-['Sora']">Google Drive Video Storage</span>
-                      {!needsDriveAuth && driveAccessToken ? (
+                      <span className="text-sm font-bold text-white font-['Sora']">
+                        Supabase Storage for Reels
+                      </span>
+                      {supabaseStatus?.configured && supabaseStatus?.ready ? (
                         <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[10px] font-mono font-bold">
-                          Connected
+                          Connected · Bucket: {supabaseStatus.bucket}
+                        </span>
+                      ) : supabaseStatus?.configured ? (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[10px] font-mono font-bold">
+                          Bucket Setup Needed
                         </span>
                       ) : (
                         <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[10px] font-mono font-bold">
-                          Sign-in Required to Upload
+                          Add Secrets to Activate
                         </span>
                       )}
                     </div>
                     <p className="text-xs text-slate-400 mt-0.5">
-                      {!needsDriveAuth && driveUser
-                        ? `Signed in as ${driveUser.displayName || driveUser.email || 'Google Account'} — uploads save to "iCLICKS Reels" folder with viewer sharing.`
-                        : 'Sign in with Google to upload videos straight to Google Drive for reliable playback across all domains.'}
+                      {supabaseStatus?.configured && supabaseStatus?.ready
+                        ? `Ready for fast CDN MP4/MOV reel streaming across preview & live domains.`
+                        : supabaseStatus?.message ||
+                          'Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in AI Studio Secrets (free Supabase tier) for 1-click CDN reel uploads.'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {supabaseStatus?.configured && (
+                    <button
+                      type="button"
+                      onClick={handleLoadSupabaseVideos}
+                      disabled={loadingSupabaseVideos}
+                      className="px-3.5 py-2 rounded-xl glass-pill hover:bg-emerald-500/15 hover:border-emerald-400/50 text-white text-xs font-mono flex items-center gap-1.5 transition-all"
+                    >
+                      {loadingSupabaseVideos ? (
+                        <RefreshCw size={14} className="animate-spin text-emerald-400" />
+                      ) : (
+                        <FolderOpen size={14} className="text-emerald-400" />
+                      )}
+                      Browse Supabase Reels
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={refreshSupabaseStatus}
+                    disabled={checkingSupabase}
+                    className="px-3 py-2 rounded-xl glass-pill hover:bg-[#00cbfe]/15 text-slate-200 text-xs font-mono flex items-center gap-1.5 transition-all"
+                  >
+                    <RefreshCw size={13} className={checkingSupabase ? 'animate-spin text-[#00cbfe]' : 'text-[#00cbfe]'} />
+                    {checkingSupabase ? 'Checking...' : 'Check Connection'}
+                  </button>
+                </div>
+              </div>
+
+              {/* UNPUBLISHED SUPABASE VIDEOS SYNC BANNER */}
+              {unpublishedSupabaseVideos.length > 0 && (
+                <div className="mb-4 p-4 rounded-2xl bg-emerald-500/10 border border-emerald-400/40 flex flex-col md:flex-row md:items-center justify-between gap-4 animate-fade-in">
+                  <div className="flex items-start sm:items-center gap-3">
+                    <div className="p-2.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 shrink-0">
+                      <Cloud size={18} />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-white font-['Sora']">
+                        {unpublishedSupabaseVideos.length} Supabase video{unpublishedSupabaseVideos.length > 1 ? 's are' : ' is'} not yet live on your website
+                      </p>
+                      <p className="text-[11px] text-slate-300 mt-0.5">
+                        Publish them straight to Firestore so visitors can play them immediately.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setShowSupabasePicker(true)}
+                      className="px-3.5 py-2 rounded-xl glass-pill hover:bg-white/10 text-slate-200 text-xs font-mono"
+                    >
+                      Review List
+                    </button>
+                    <button
+                      type="button"
+                      disabled={syncingSupabaseReels}
+                      onClick={handleSyncAllSupabaseReels}
+                      className="px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 text-black text-xs font-['Sora'] font-bold flex items-center gap-1.5"
+                    >
+                      <Upload size={14} />
+                      {syncingSupabaseReels
+                        ? 'Publishing...'
+                        : `Publish Supabase Videos (${unpublishedSupabaseVideos.length})`}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* SUPABASE EXISTING VIDEOS PICKER DRAWER */}
+              {showSupabasePicker && (
+                <div className="mb-6 p-4 rounded-2xl glass-surface-strong border-emerald-400/35 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-mono font-bold text-emerald-300 uppercase flex items-center gap-2">
+                      <Cloud size={15} /> Select Video from Supabase Storage ({supabaseVideos.length})
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => setShowSupabasePicker(false)}
+                      className="text-xs text-slate-400 hover:text-white flex items-center gap-1"
+                    >
+                      <X size={14} /> Close
+                    </button>
+                  </div>
+                  {supabaseVideos.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-3">
+                      No videos in Supabase Storage bucket yet. Upload your first video below!
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-64 overflow-y-auto pr-1">
+                      {supabaseVideos.map((item) => {
+                        const isLive = publishedSupabaseSet.has(item.path) || publishedSupabaseSet.has(item.publicUrl);
+                        return (
+                          <div
+                            key={item.path}
+                            className="p-2.5 rounded-xl glass-subtle border border-white/10 hover:border-emerald-400/50 flex items-center gap-3 transition-all"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleSelectSupabaseVideo(item)}
+                              className="flex items-center gap-3 min-w-0 flex-1 text-left"
+                            >
+                              <div className="w-12 h-12 rounded-lg bg-black/60 border border-white/10 flex items-center justify-center shrink-0">
+                                <Film size={18} className="text-emerald-400" />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-bold text-white truncate">{item.name}</p>
+                                <p className="text-[10px] text-slate-400 font-mono">
+                                  {item.size ? `${(item.size / (1024 * 1024)).toFixed(1)} MB` : 'Supabase Video'}
+                                </p>
+                              </div>
+                            </button>
+                            {isLive ? (
+                              <span className="px-2 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-[10px] font-mono font-bold shrink-0">
+                                Live
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={syncingSupabaseReels}
+                                onClick={() => handlePublishSingleSupabaseVideo(item)}
+                                className="px-2.5 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 disabled:opacity-50 text-black text-[10px] font-['Sora'] font-bold shrink-0"
+                              >
+                                Publish
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* FIREBASE AUTH & GOOGLE DRIVE BACKUP CONNECTION BAR */}
+              <div className="mb-6 p-4 rounded-2xl glass-subtle border-[#00cbfe]/25 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="flex items-start sm:items-center gap-3">
+                  <div
+                    className={`p-2.5 rounded-xl border ${
+                      firebaseUser && !needsDriveAuth && driveAccessToken
+                        ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-400'
+                        : firebaseUser
+                        ? 'bg-[#00cbfe]/15 border-[#00cbfe]/40 text-[#00cbfe]'
+                        : 'glass-accent text-[#00cbfe]'
+                    }`}
+                  >
+                    <HardDrive size={20} />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-bold text-white font-['Sora']">
+                        Google Drive & Firebase Auth Backup
+                      </span>
+                      {firebaseUser && !needsDriveAuth && driveAccessToken ? (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[10px] font-mono font-bold">
+                          Google Connected
+                        </span>
+                      ) : firebaseUser ? (
+                        <span className="px-2 py-0.5 rounded-full bg-[#00cbfe]/15 border border-[#00cbfe]/40 text-[#00cbfe] text-[10px] font-mono font-bold">
+                          Firebase Signed In
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-slate-300 text-[10px] font-mono font-bold">
+                          Optional Backup
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {firebaseUser
+                        ? `Signed in as ${firebaseUser.displayName || firebaseUser.email || 'Google Account'}${
+                            driveAccessToken ? ' — Google Drive sync ready.' : ' — reconnect if you want Drive browsing/upload.'
+                          }`
+                        : 'Optional: sign in with Google if you also want to upload or browse reels from Google Drive.'}
                     </p>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                  {needsDriveAuth || !driveAccessToken ? (
+                  {(!firebaseUser || needsDriveAuth || !driveAccessToken) && (
                     <GoogleSignInButton
                       onClick={handleConnectGoogleDrive}
                       disabled={isConnectingDrive}
-                      label={isConnectingDrive ? 'Connecting...' : 'Sign in with Google'}
+                      label={
+                        isConnectingDrive
+                          ? 'Connecting...'
+                          : firebaseUser
+                          ? 'Connect Google Drive'
+                          : 'Sign in with Google'
+                      }
                     />
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={handleLoadDriveVideos}
-                        disabled={loadingDriveVideos}
-                        className="px-3.5 py-2 rounded-xl glass-pill hover:bg-[#00cbfe]/15 hover:border-[#00cbfe]/60 text-white text-xs font-mono flex items-center gap-1.5 transition-all"
-                      >
-                        {loadingDriveVideos ? <RefreshCw size={14} className="animate-spin text-[#00cbfe]" /> : <FolderOpen size={14} className="text-[#00cbfe]" />}
-                        Browse Drive Reels
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleDisconnectGoogleDrive}
-                        className="px-3 py-2 rounded-xl glass-pill hover:bg-red-500/15 hover:border-red-400/40 text-slate-300 hover:text-red-300 text-xs font-mono flex items-center gap-1.5 transition-all"
-                      >
-                        <LogOut size={13} /> Disconnect
-                      </button>
-                    </>
+                  )}
+                  {!needsDriveAuth && driveAccessToken && (
+                    <button
+                      type="button"
+                      onClick={handleLoadDriveVideos}
+                      disabled={loadingDriveVideos}
+                      className="px-3.5 py-2 rounded-xl glass-pill hover:bg-[#00cbfe]/15 hover:border-[#00cbfe]/60 text-white text-xs font-mono flex items-center gap-1.5 transition-all"
+                    >
+                      {loadingDriveVideos ? <RefreshCw size={14} className="animate-spin text-[#00cbfe]" /> : <FolderOpen size={14} className="text-[#00cbfe]" />}
+                      Browse Drive Reels
+                    </button>
+                  )}
+                  {firebaseUser && (
+                    <button
+                      type="button"
+                      onClick={handleDisconnectGoogleDrive}
+                      className="px-3 py-2 rounded-xl glass-pill hover:bg-red-500/15 hover:border-red-400/40 text-slate-300 hover:text-red-300 text-xs font-mono flex items-center gap-1.5 transition-all"
+                    >
+                      <LogOut size={13} /> Sign Out
+                    </button>
                   )}
                 </div>
               </div>
@@ -2932,103 +3653,114 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                 {/* MEDIA UPLOAD BOXES GRID */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 glass-subtle rounded-2xl">
-                  {/* 1. GOOGLE DRIVE VIDEO UPLOAD / URL */}
+                  {/* 1. SUPABASE STORAGE / GOOGLE DRIVE VIDEO UPLOAD / URL */}
                   <div className="glass-surface rounded-xl p-4 flex flex-col justify-between">
                     <div>
                       <label className="block text-[#00cbfe] font-bold mb-1 flex items-center gap-1.5">
-                        <Film size={14} /> 1. UPLOAD VIDEO TO GOOGLE DRIVE OR PASTE LINK *
+                        <Film size={14} /> 1. UPLOAD REEL TO SUPABASE OR PASTE LINK *
                       </label>
                       <p className="text-[10px] text-slate-400 mb-3">
-                        Select MP4, WebM, or MOV video file to store directly in Google Drive
+                        Select MP4, WebM, or MOV video file — uploads straight to Supabase Storage & Firestore (with automatic Drive/Host fallback)
                       </p>
 
-                      {needsDriveAuth || !driveAccessToken ? (
-                        <div className="w-full glass-subtle border border-dashed border-amber-400/40 rounded-xl p-4 text-center space-y-2.5">
-                          <p className="text-[11px] text-amber-200 font-sans">
-                            Sign in with Google above to upload videos to Google Drive, or upload directly to the server below.
-                          </p>
-                          <div className="flex flex-wrap items-center justify-center gap-2">
-                            <GoogleSignInButton
-                              onClick={handleConnectGoogleDrive}
-                              disabled={isConnectingDrive}
-                              label={isConnectingDrive ? 'Connecting...' : 'Sign in with Google'}
-                            />
-                            <label className="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl glass-pill hover:bg-[#00cbfe]/15 hover:border-[#00cbfe]/60 text-white text-[11px] font-mono transition-all">
-                              <Upload size={13} className="text-[#00cbfe]" />
-                              {uploadingVideoFile ? 'Uploading...' : 'Direct Server Upload'}
+                      <div className="space-y-2.5">
+                        <label className="cursor-pointer block w-full glass-subtle hover:bg-emerald-500/10 border border-dashed border-emerald-400/50 hover:border-emerald-400 rounded-xl p-3.5 text-center transition-all">
+                          <Cloud size={18} className="mx-auto text-emerald-400 mb-1" />
+                          <span className="text-[11px] font-bold text-slate-100 block">
+                            {uploadingVideoFile
+                              ? `Uploading to ${uploadTargetLabel}... ${videoUploadProgress}%`
+                              : videoFileName
+                              ? `Uploaded: ${videoFileName}`
+                              : 'Browse & Upload Video to Supabase'}
+                          </span>
+                          <span className="text-[10px] text-slate-400 block mt-0.5 font-sans">
+                            {autoPublishAfterUpload
+                              ? 'Publishes straight to your live website once uploaded'
+                              : 'Attaches link to form below for manual publish'}
+                          </span>
+                          {uploadingVideoFile && (
+                            <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden mt-2">
+                              <div
+                                className="h-full bg-emerald-400 transition-all duration-200"
+                                style={{ width: `${videoUploadProgress}%` }}
+                              />
+                            </div>
+                          )}
+                          <input
+                            type="file"
+                            accept="video/*"
+                            disabled={uploadingVideoFile}
+                            onChange={handlePrimaryReelVideoUpload}
+                            className="hidden"
+                          />
+                        </label>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                          {!needsDriveAuth && driveAccessToken ? (
+                            <label className="cursor-pointer text-[#00cbfe] hover:text-sky-300 underline">
+                              Upload directly to Google Drive instead
                               <input
                                 type="file"
                                 accept="video/*"
                                 disabled={uploadingVideoFile}
-                                onChange={handleDirectServerVideoUpload}
+                                onChange={handleVideoFileUpload}
                                 className="hidden"
                               />
                             </label>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="space-y-2">
-                          <label className="cursor-pointer block w-full glass-subtle hover:bg-[#00cbfe]/10 border border-dashed border-[#00cbfe]/40 hover:border-[#00cbfe] rounded-xl p-3 text-center transition-all">
-                            <Cloud size={18} className="mx-auto text-[#00cbfe] mb-1" />
-                            <span className="text-[11px] font-bold text-slate-200 block">
-                              {uploadingVideoFile
-                                ? `Uploading... ${videoUploadProgress}%`
-                                : videoFileName
-                                ? `Uploaded: ${videoFileName}`
-                                : 'Browse & Upload Video to Google Drive'}
-                            </span>
-                            {uploadingVideoFile && (
-                              <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden mt-2">
-                                <div
-                                  className="h-full bg-[#00cbfe] transition-all duration-200"
-                                  style={{ width: `${videoUploadProgress}%` }}
-                                />
-                              </div>
-                            )}
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={handleConnectGoogleDrive}
+                              disabled={isConnectingDrive}
+                              className="text-amber-300 hover:text-amber-200 underline"
+                            >
+                              {isConnectingDrive ? 'Connecting Google...' : 'Connect Google Drive backup'}
+                            </button>
+                          )}
+
+                          <label className="cursor-pointer text-slate-400 hover:text-[#00cbfe] underline">
+                            Direct Host Upload
                             <input
                               type="file"
                               accept="video/*"
                               disabled={uploadingVideoFile}
-                              onChange={handleVideoFileUpload}
+                              onChange={handleDirectServerVideoUpload}
                               className="hidden"
                             />
                           </label>
-                          <div className="flex justify-end">
-                            <label className="cursor-pointer text-[10px] text-slate-400 hover:text-[#00cbfe] underline">
-                              Or upload directly to host server
-                              <input
-                                type="file"
-                                accept="video/*"
-                                disabled={uploadingVideoFile}
-                                onChange={handleDirectServerVideoUpload}
-                                className="hidden"
-                              />
-                            </label>
-                          </div>
                         </div>
-                      )}
+                      </div>
                     </div>
 
                     <div className="mt-3">
                       <span className="text-[9px] text-slate-400 block uppercase mb-1">
-                        Google Drive Share URL or External Video Link (YouTube / Instagram / Vimeo / MP4):
+                        Supabase Storage, Google Drive, or External Video Link (YouTube / Instagram / Vimeo / MP4):
                       </span>
                       <input
                         type="text"
-                        placeholder="https://drive.google.com/file/d/... or YouTube / Vimeo / MP4 URL"
+                        placeholder="https://...supabase.co/storage/... or Google Drive / YouTube / MP4 URL"
                         value={reelVideoUrl}
                         onChange={(e) => {
                           const val = e.target.value;
                           setReelVideoUrl(val);
                           const parsedDriveId = extractGoogleDriveFileId(val);
                           setReelDriveFileId(parsedDriveId || '');
+                          setReelStoragePath('');
                           setReelStorageProvider(
-                            parsedDriveId ? 'google-drive' : val.startsWith('/uploads/') ? 'server' : 'external'
+                            val.includes('.supabase.co/storage/')
+                              ? 'supabase'
+                              : val.includes('firebasestorage.googleapis.com')
+                              ? 'firebase'
+                              : parsedDriveId
+                              ? 'google-drive'
+                              : val.startsWith('/uploads/')
+                              ? 'server'
+                              : 'external'
                           );
                         }}
                         className="w-full glass-input text-[10px] rounded-lg px-2.5 py-1.5 text-white outline-none"
                       />
-                      {reelDriveFileId && (
+                      {reelDriveFileId ? (
                         <div className="mt-2.5 space-y-2">
                           <div className="flex items-center justify-between gap-2 text-[10px] text-emerald-300 font-sans">
                             <span>Google Drive video ready ({reelDriveFileId}) — click Publish Video Reel below to post it live.</span>
@@ -3053,7 +3785,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             />
                           </div>
                         </div>
-                      )}
+                      ) : reelVideoUrl && (reelStorageProvider === 'supabase' || reelStorageProvider === 'firebase') ? (
+                        <div className="mt-2.5 space-y-2">
+                          <p className="text-[10px] text-emerald-300 font-sans">
+                            {reelStorageProvider === 'supabase' ? 'Supabase Storage' : 'Firebase Storage'} video ready — click Publish Video Reel below to post it live.
+                          </p>
+                          <div className="rounded-lg overflow-hidden bg-black border border-white/10 max-h-44">
+                            <video
+                              key={reelVideoUrl}
+                              src={reelVideoUrl}
+                              controls
+                              muted
+                              playsInline
+                              className="w-full max-h-44 object-contain"
+                            />
+                          </div>
+                        </div>
+                      ) : null}
                     </div>
                   </div>
 
@@ -3151,7 +3899,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 >
                   <Upload size={14} />{' '}
                   {uploadingVideoFile
-                    ? `UPLOADING TO DRIVE (${videoUploadProgress}%)...`
+                    ? `UPLOADING TO ${uploadTargetLabel.toUpperCase()} (${videoUploadProgress}%)...`
                     : uploadingAudioFile
                     ? 'UPLOADING AUDIO...'
                     : uploadingReel
@@ -3237,9 +3985,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </div>
 
                         <div className="flex items-center justify-between pt-3 border-t border-white/10">
-                          <span className="text-[10px] font-mono text-slate-400">
-                            {reel.duration || '0:30'}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-mono text-slate-400">
+                              {reel.duration || '0:30'}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-[9px] font-mono text-[#00cbfe]/90 uppercase">
+                              {reel.storageProvider === 'supabase' || reel.videoUrl?.includes('.supabase.co/storage/')
+                                ? 'Supabase'
+                                : reel.storageProvider === 'firebase' || reel.videoUrl?.includes('firebasestorage.googleapis.com')
+                                ? 'Firebase'
+                                : cardDriveId || reel.storageProvider === 'google-drive'
+                                ? 'Drive'
+                                : reel.storageProvider === 'server'
+                                ? 'Host'
+                                : 'Link'}
+                            </span>
+                          </div>
 
                           <div className="flex items-center gap-1.5">
                             <button

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'path';
 import nodemailer from 'nodemailer';
 import { createServer as createViteServer } from 'vite';
+import { createClient } from '@supabase/supabase-js';
 import { initialBookings, initialFormConfig, initialPackages, initialReels, initialSlots, initialSocials, initialTeamMembers } from './src/data/initialData';
 import { Booking, FormConfig, Package, Reel, SlotAssignment } from './src/types';
 import { generateRobotsTxt, generateSitemapScriptPayload, generateSitemapXml } from './sitemap.js';
@@ -940,6 +941,286 @@ async function startServer() {
       }
     }
   );
+
+  // SUPABASE STORAGE FOR REELS (Signed direct upload + server fallback + browse + delete)
+  const getSupabaseStorageConfig = () => {
+    const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+    const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+    const anonKey = (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '').trim();
+    const key = serviceRoleKey || anonKey;
+    const rawBucket = (process.env.SUPABASE_BUCKET || process.env.VITE_SUPABASE_BUCKET || 'reels').trim();
+    const bucket = /^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$/.test(rawBucket) ? rawBucket : 'reels';
+    const configured = Boolean(url && /^https?:\/\//i.test(url) && key);
+    return {
+      url,
+      key,
+      hasServiceRole: Boolean(serviceRoleKey),
+      bucket,
+      configured,
+    };
+  };
+
+  let ensuredSupabaseBucketKey = '';
+  const ensureSupabasePublicBucket = async (
+    supabase: ReturnType<typeof createClient>,
+    bucket: string,
+    hasServiceRole: boolean,
+    url: string
+  ) => {
+    const cacheKey = `${url}:${bucket}`;
+    if (ensuredSupabaseBucketKey === cacheKey) return { ready: true as const };
+
+    const { data: existingBucket, error: getErr } = await supabase.storage.getBucket(bucket);
+    if (existingBucket && !getErr) {
+      if (!existingBucket.public && hasServiceRole) {
+        await supabase.storage.updateBucket(bucket, { public: true, fileSizeLimit: 524288000 });
+      }
+      ensuredSupabaseBucketKey = cacheKey;
+      return { ready: true as const };
+    }
+
+    if (hasServiceRole) {
+      const { error: createErr } = await supabase.storage.createBucket(bucket, {
+        public: true,
+        fileSizeLimit: 524288000,
+      });
+      if (!createErr || createErr.message?.toLowerCase().includes('already exists')) {
+        ensuredSupabaseBucketKey = cacheKey;
+        return { ready: true as const };
+      }
+      return { ready: false as const, error: createErr.message };
+    }
+
+    return {
+      ready: false as const,
+      error: `Bucket "${bucket}" was not found or cannot be verified with anon key alone. Create a public bucket named "${bucket}" in Supabase Storage or set SUPABASE_SERVICE_ROLE_KEY.`,
+    };
+  };
+
+  const buildSafeSupabaseObjectPath = (rawFileName: string, rawFolder?: string): string => {
+    const parsedExt = path.extname(rawFileName || 'reel.mp4').toLowerCase();
+    const ext = ALLOWED_MEDIA_EXTENSIONS.has(parsedExt) ? parsedExt : '.mp4';
+    const baseName =
+      path
+        .basename(rawFileName || 'reel', parsedExt)
+        .replace(/[^a-zA-Z0-9_-]/g, '-')
+        .replace(/-+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 60) || 'reel';
+    const cleanFolder = rawFolder === 'reel-audio' ? 'reel-audio' : 'reels';
+    return `${cleanFolder}/${Date.now()}-${baseName}${ext}`;
+  };
+
+  app.get('/api/supabase/status', async (_req, res) => {
+    const cfg = getSupabaseStorageConfig();
+    if (!cfg.configured) {
+      res.json({
+        configured: false,
+        hasServiceRole: false,
+        bucket: cfg.bucket,
+        ready: false,
+        message: 'Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (plus optional SUPABASE_BUCKET=reels) in AI Studio Secrets to enable Supabase Storage.',
+      });
+      return;
+    }
+
+    try {
+      const supabase = createClient(cfg.url, cfg.key, { auth: { persistSession: false } });
+      const bucketCheck = await ensureSupabasePublicBucket(supabase, cfg.bucket, cfg.hasServiceRole, cfg.url);
+      res.json({
+        configured: true,
+        hasServiceRole: cfg.hasServiceRole,
+        bucket: cfg.bucket,
+        ready: bucketCheck.ready,
+        message: bucketCheck.ready
+          ? `Connected to Supabase Storage bucket "${cfg.bucket}".`
+          : bucketCheck.error || `Bucket "${cfg.bucket}" check failed.`,
+      });
+    } catch (err) {
+      res.json({
+        configured: true,
+        hasServiceRole: cfg.hasServiceRole,
+        bucket: cfg.bucket,
+        ready: false,
+        message: err instanceof Error ? err.message : 'Unable to reach Supabase Storage.',
+      });
+    }
+  });
+
+  app.post('/api/supabase/prepare-upload', async (req, res) => {
+    const cfg = getSupabaseStorageConfig();
+    if (!cfg.configured) {
+      res.status(503).json({
+        code: 'SUPABASE_NOT_CONFIGURED',
+        error: 'Supabase Storage is not configured yet. Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Secrets.',
+      });
+      return;
+    }
+
+    try {
+      const { fileName, folder } = req.body || {};
+      const objectPath = buildSafeSupabaseObjectPath(String(fileName || 'reel.mp4'), typeof folder === 'string' ? folder : 'reels');
+      const supabase = createClient(cfg.url, cfg.key, { auth: { persistSession: false } });
+
+      const bucketCheck = await ensureSupabasePublicBucket(supabase, cfg.bucket, cfg.hasServiceRole, cfg.url);
+      if (!bucketCheck.ready && cfg.hasServiceRole) {
+        res.status(500).json({ error: bucketCheck.error || 'Could not initialize Supabase Storage bucket.' });
+        return;
+      }
+
+      const { data, error } = await supabase.storage.from(cfg.bucket).createSignedUploadUrl(objectPath, {
+        upsert: true,
+      });
+
+      if (error || !data?.signedUrl) {
+        res.status(400).json({
+          error: error?.message || 'Unable to generate Supabase signed upload URL. Ensure SUPABASE_SERVICE_ROLE_KEY or bucket upload policy is set.',
+        });
+        return;
+      }
+
+      const { data: pub } = supabase.storage.from(cfg.bucket).getPublicUrl(objectPath);
+      res.json({
+        success: true,
+        signedUrl: data.signedUrl,
+        token: data.token,
+        path: data.path || objectPath,
+        publicUrl: pub.publicUrl,
+        bucket: cfg.bucket,
+      });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to prepare Supabase upload.' });
+    }
+  });
+
+  app.post(
+    '/api/supabase/upload',
+    express.raw({ type: '*/*', limit: '30mb' }),
+    async (req, res) => {
+      const cfg = getSupabaseStorageConfig();
+      if (!cfg.configured) {
+        res.status(503).json({
+          code: 'SUPABASE_NOT_CONFIGURED',
+          error: 'Supabase Storage is not configured yet. Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Secrets.',
+        });
+        return;
+      }
+
+      try {
+        const rawBody = req.body;
+        if (!Buffer.isBuffer(rawBody) || rawBody.length === 0) {
+          res.status(400).json({ error: 'Empty media file payload' });
+          return;
+        }
+
+        const headerName = decodeURIComponent(String(req.headers['x-file-name'] || 'reel.mp4'));
+        const folder = String(req.headers['x-folder'] || 'reels');
+        const contentType = String(req.headers['content-type'] || 'video/mp4');
+        const objectPath = buildSafeSupabaseObjectPath(headerName, folder);
+
+        const supabase = createClient(cfg.url, cfg.key, { auth: { persistSession: false } });
+        await ensureSupabasePublicBucket(supabase, cfg.bucket, cfg.hasServiceRole, cfg.url);
+
+        const { error } = await supabase.storage.from(cfg.bucket).upload(objectPath, rawBody, {
+          contentType,
+          upsert: true,
+          cacheControl: '3600',
+        });
+
+        if (error) {
+          res.status(400).json({ error: error.message || 'Supabase Storage upload failed.' });
+          return;
+        }
+
+        const { data: pub } = supabase.storage.from(cfg.bucket).getPublicUrl(objectPath);
+        res.json({
+          success: true,
+          publicUrl: pub.publicUrl,
+          storagePath: objectPath,
+          bucket: cfg.bucket,
+          sizeBytes: rawBody.length,
+        });
+      } catch (err) {
+        console.error('[Supabase Upload] Error:', err);
+        res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to upload media to Supabase Storage.' });
+      }
+    }
+  );
+
+  app.get('/api/supabase/reels', async (_req, res) => {
+    const cfg = getSupabaseStorageConfig();
+    if (!cfg.configured) {
+      res.status(503).json({
+        code: 'SUPABASE_NOT_CONFIGURED',
+        error: 'Supabase Storage is not configured yet.',
+      });
+      return;
+    }
+
+    try {
+      const supabase = createClient(cfg.url, cfg.key, { auth: { persistSession: false } });
+      await ensureSupabasePublicBucket(supabase, cfg.bucket, cfg.hasServiceRole, cfg.url);
+
+      const { data, error } = await supabase.storage.from(cfg.bucket).list('reels', {
+        limit: 100,
+        sortBy: { column: 'created_at', order: 'desc' },
+      });
+
+      if (error) {
+        res.status(400).json({ error: error.message });
+        return;
+      }
+
+      const files = (data || [])
+        .filter((item) => item.name && !item.name.startsWith('.'))
+        .map((item) => {
+          const objectPath = `reels/${item.name}`;
+          const { data: pub } = supabase.storage.from(cfg.bucket).getPublicUrl(objectPath);
+          const meta = item.metadata as { size?: number; mimetype?: string } | null;
+          return {
+            name: item.name,
+            path: objectPath,
+            size: typeof meta?.size === 'number' ? meta.size : undefined,
+            createdAt: item.created_at,
+            mimeType: meta?.mimetype || 'video/mp4',
+            publicUrl: pub.publicUrl,
+          };
+        });
+
+      res.json({ success: true, bucket: cfg.bucket, files });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to list Supabase reels.' });
+    }
+  });
+
+  app.delete('/api/supabase/reels', async (req, res) => {
+    const cfg = getSupabaseStorageConfig();
+    if (!cfg.configured) {
+      res.status(503).json({
+        code: 'SUPABASE_NOT_CONFIGURED',
+        error: 'Supabase Storage is not configured yet.',
+      });
+      return;
+    }
+
+    try {
+      const rawPath = String(req.body?.storagePath || '').trim();
+      if (!rawPath || rawPath.includes('..') || (!rawPath.startsWith('reels/') && !rawPath.startsWith('reel-audio/'))) {
+        res.status(400).json({ error: 'Invalid Supabase storage path.' });
+        return;
+      }
+
+      const supabase = createClient(cfg.url, cfg.key, { auth: { persistSession: false } });
+      const { error } = await supabase.storage.from(cfg.bucket).remove([rawPath]);
+      if (error) {
+        res.status(400).json({ error: error.message });
+        return;
+      }
+      res.json({ success: true, deletedPath: rawPath });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to delete from Supabase Storage.' });
+    }
+  });
 
   // GOOGLE DRIVE PUBLIC VIDEO STREAM PROXY (Supports HTTP Range + large-file confirm tokens)
   app.get('/api/drive/video/:fileId', async (req, res) => {

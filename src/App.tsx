@@ -34,6 +34,8 @@ import {
   addFirestoreDoc,
   setFirestoreDoc,
   deleteFirestoreDoc,
+  resolveFirebaseRedirectSignIn,
+  firebaseSignOut,
 } from './lib/firebase';
 import { triggerBookingConfirmationEmails, triggerAdminWhatsAppAlert, WhatsAppTriggerResult, EmailTriggerResult, resolveOwnerEmail } from './lib/cloudFunctions';
 
@@ -128,6 +130,8 @@ export function App() {
       });
       setClientReviews(sorted);
     });
+
+    resolveFirebaseRedirectSignIn();
 
     return () => {
       unsubscribeConfig();
@@ -338,6 +342,8 @@ export function App() {
       audioUrl: reelData.audioUrl ? reelData.audioUrl.trim() : '',
       videoUrl: reelData.videoUrl ? reelData.videoUrl.trim() : '',
       ...(reelData.driveFileId ? { driveFileId: reelData.driveFileId.trim() } : {}),
+      ...(reelData.storagePath ? { storagePath: reelData.storagePath.trim() } : {}),
+      ...(reelData.uploadedBy ? { uploadedBy: reelData.uploadedBy.trim() } : {}),
       ...(reelData.storageProvider ? { storageProvider: reelData.storageProvider } : {}),
       views: reelData.views || '0',
       duration: reelData.duration || '0:30',
@@ -885,6 +891,7 @@ export function App() {
             onUpdateReview={handleUpdateReview}
             onDeleteReview={handleDeleteReview}
             onLogoutAdmin={() => {
+              firebaseSignOut().catch(() => {});
               setIsAdminAuthenticated(false);
               setActiveTab('client');
             }}

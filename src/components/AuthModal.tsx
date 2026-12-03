@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Lock, Smartphone, ShieldCheck, Key, CheckCircle2, AlertCircle, ArrowLeft, Send, Sparkles } from 'lucide-react';
 import { IClicksLogo } from './IClicksLogo';
+import { GoogleSignInButton } from './GoogleSignInButton';
+import { firebaseGoogleSignIn, firebaseSignOut, isAuthorizedAdminEmail, ADMIN_GOOGLE_EMAILS } from '../lib/firebase';
 import { TeamMember, SocialLinks } from '../types';
 
 interface AuthModalProps {
@@ -29,6 +31,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [authError, setAuthError] = useState('');
   const [authSuccess, setAuthSuccess] = useState('');
   const [loading, setLoading] = useState(false);
+  const [googleSigningIn, setGoogleSigningIn] = useState(false);
 
   // SMS OTP password reset state
   const [resetIdentifier, setResetIdentifier] = useState('');
@@ -132,6 +135,77 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     setAuthError('Invalid User ID or Credentials. Please verify credentials.');
     setLoading(false);
+  };
+
+  // Firebase Google Sign-In for Admin & Team Portals
+  const handleFirebaseGoogleSignIn = async () => {
+    setAuthError('');
+    setAuthSuccess('');
+    setGoogleSigningIn(true);
+
+    try {
+      const { user } = await firebaseGoogleSignIn({
+        requestWorkspaceScopes: portalTab === 'admin',
+      });
+      const email = (user.email || '').trim().toLowerCase();
+
+      if (portalTab === 'admin') {
+        if (isAuthorizedAdminEmail(email, socials?.email)) {
+          setAuthSuccess(`Signed in as ${user.displayName || user.email}. Opening Admin Dashboard...`);
+          setTimeout(() => {
+            onAdminLoginSuccess();
+          }, 350);
+          return;
+        }
+        await firebaseSignOut().catch(() => {});
+        setAuthError(
+          `Google account "${user.email || 'unknown'}" is not authorized for Admin access. Sign in with ${ADMIN_GOOGLE_EMAILS[0]} or use Admin User ID & Password.`
+        );
+        return;
+      }
+
+      // Team Portal Google Sign-In
+      const matchedTeam = teamMembers.find(
+        (m) => m.email && m.email.trim().toLowerCase() === email
+      );
+      if (matchedTeam) {
+        setAuthSuccess(`Welcome back, ${matchedTeam.name}! Opening Team Portal...`);
+        setTimeout(() => {
+          onTeamLoginSuccess(matchedTeam);
+        }, 350);
+        return;
+      }
+
+      if (isAuthorizedAdminEmail(email, socials?.email) && teamMembers.length > 0) {
+        setAuthSuccess(`Signed in as ${user.displayName || user.email}. Opening Team Portal...`);
+        setTimeout(() => {
+          onTeamLoginSuccess(teamMembers[0]);
+        }, 350);
+        return;
+      }
+
+      await firebaseSignOut().catch(() => {});
+      setAuthError(
+        `No crew profile matches "${user.email || 'this account'}". Ask Admin to add this email to your crew profile, or log in with Team ID & Password.`
+      );
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code || '';
+      const msg = err instanceof Error ? err.message : '';
+      if (code === 'auth/unauthorized-domain' || msg.includes('auth/unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        setAuthError(
+          `Google Sign-In is not enabled for "${host}". Add "${host}" under Firebase Authentication → Settings → Authorized domains, or sign in with ID & Password below.`
+        );
+      } else if (code === 'auth/popup-blocked' || msg.includes('popup-blocked')) {
+        setAuthError('Browser blocked the Google Sign-In popup. Please allow popups for this site and try again.');
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setAuthError('Google Sign-In window was closed before completing.');
+      } else {
+        setAuthError(msg || 'Unable to sign in with Google via Firebase. Please try again.');
+      }
+    } finally {
+      setGoogleSigningIn(false);
+    }
   };
 
   // Request Automated OTP for Password Reset (Email & SMS Gateway)
@@ -328,6 +402,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <span>{authSuccess}</span>
               </div>
             )}
+
+            {/* Firebase Google Sign-In Option */}
+            <div className="mb-5 flex flex-col items-center gap-2.5">
+              <GoogleSignInButton
+                onClick={handleFirebaseGoogleSignIn}
+                disabled={googleSigningIn || loading}
+                label={googleSigningIn ? 'Signing in with Google...' : 'Sign in with Google'}
+              />
+              <span className="text-[10px] font-mono text-slate-400">
+                {portalTab === 'admin'
+                  ? 'Connects Firebase Auth & Google Drive for Reels Upload'
+                  : 'Sign in with your crew Google email'}
+              </span>
+            </div>
+
+            <div className="relative flex items-center justify-center mb-5">
+              <div className="w-full border-t border-white/10" />
+              <span className="px-3 text-[10px] font-mono uppercase tracking-widest text-slate-400 bg-[#0b101b] shrink-0">
+                or use credentials
+              </span>
+              <div className="w-full border-t border-white/10" />
+            </div>
 
             <form onSubmit={handleLoginSubmit} className="space-y-4 text-left font-mono text-xs">
               <div>

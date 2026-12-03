@@ -1,24 +1,15 @@
+import { onAuthStateChanged, User } from 'firebase/auth';
 import {
-  GoogleAuthProvider,
-  onAuthStateChanged,
-  signInWithPopup,
-  User,
-} from 'firebase/auth';
-import { auth } from './firebase';
+  auth,
+  WORKSPACE_SCOPES,
+  firebaseGoogleSignIn,
+  firebaseSignOut,
+  getInMemoryGoogleAccessToken,
+  setInMemoryGoogleAccessToken,
+  isGoogleSignInInFlight,
+} from './firebase';
 
-export const SCOPES = [
-  'https://www.googleapis.com/auth/drive.file',
-  'https://www.googleapis.com/auth/spreadsheets',
-];
-
-const provider = new GoogleAuthProvider();
-SCOPES.forEach((scope) => provider.addScope(scope));
-provider.setCustomParameters({ prompt: 'select_account' });
-
-// Flag to prevent clearing token mid-popup login
-let isSigningIn = false;
-// In-memory access token cache (never stored in localStorage/sessionStorage)
-let cachedAccessToken: string | null = null;
+export const SCOPES = WORKSPACE_SCOPES;
 
 export interface DriveUploadResult {
   fileId: string;
@@ -49,15 +40,16 @@ export const initDriveAuth = (
   onAuthFailure?: () => void
 ) => {
   return onAuthStateChanged(auth, (user: User | null) => {
+    const token = getInMemoryGoogleAccessToken();
     if (user) {
-      if (cachedAccessToken) {
-        onAuthSuccess?.(user, cachedAccessToken);
-      } else if (!isSigningIn) {
-        cachedAccessToken = null;
+      if (token) {
+        onAuthSuccess?.(user, token);
+      } else if (!isGoogleSignInInFlight()) {
+        setInMemoryGoogleAccessToken(null);
         onAuthFailure?.();
       }
     } else {
-      cachedAccessToken = null;
+      setInMemoryGoogleAccessToken(null);
       onAuthFailure?.();
     }
   });
@@ -67,31 +59,23 @@ export const googleDriveSignIn = async (): Promise<{
   user: User;
   accessToken: string;
 }> => {
-  try {
-    isSigningIn = true;
-    const result = await signInWithPopup(auth, provider);
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-    if (!credential?.accessToken) {
-      throw new Error('Google Workspace permission was not granted.');
-    }
-    cachedAccessToken = credential.accessToken;
-    return { user: result.user, accessToken: cachedAccessToken };
-  } finally {
-    isSigningIn = false;
+  const result = await firebaseGoogleSignIn({ requestWorkspaceScopes: true });
+  if (!result.accessToken) {
+    throw new Error('Google Drive permission was not granted.');
   }
+  return { user: result.user, accessToken: result.accessToken };
 };
 
-export const getDriveAccessToken = (): string | null => cachedAccessToken;
+export const getDriveAccessToken = (): string | null => getInMemoryGoogleAccessToken();
 
 export const getDriveCurrentUser = (): User | null => auth.currentUser;
 
 export const driveLogout = async (): Promise<void> => {
-  cachedAccessToken = null;
-  await auth.signOut();
+  await firebaseSignOut();
 };
 
 export const clearCachedDriveToken = (): void => {
-  cachedAccessToken = null;
+  setInMemoryGoogleAccessToken(null);
 };
 
 export function extractGoogleDriveFileId(rawUrl?: string): string | null {

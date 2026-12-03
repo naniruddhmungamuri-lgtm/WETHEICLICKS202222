@@ -95,6 +95,8 @@
         "videoUrl": { "type": "string", "maxLength": 1000 },
         "audioUrl": { "type": "string", "maxLength": 1000 },
         "driveFileId": { "type": "string", "maxLength": 200 },
+        "storagePath": { "type": "string", "maxLength": 500 },
+        "uploadedBy": { "type": "string", "maxLength": 120 },
         "storageProvider": { "type": "string", "maxLength": 30 },
         "views": { "type": "string", "maxLength": 40 },
         "duration": { "type": "string", "maxLength": 30 },
