@@ -37,7 +37,14 @@ import {
   resolveFirebaseRedirectSignIn,
   firebaseSignOut,
 } from './lib/firebase';
-import { triggerBookingConfirmationEmails, triggerAdminWhatsAppAlert, WhatsAppTriggerResult, EmailTriggerResult, resolveOwnerEmail } from './lib/cloudFunctions';
+import {
+  buildFallbackWhatsAppAlert,
+  triggerBookingConfirmationEmails,
+  triggerAdminWhatsAppAlert,
+  WhatsAppTriggerResult,
+  EmailTriggerResult,
+  resolveOwnerEmail,
+} from './lib/cloudFunctions';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<'client' | 'team' | 'admin'>('client');
@@ -275,28 +282,35 @@ export function App() {
       // 1. Store booking data in Firestore first
       await setFirestoreDoc('bookings', bookingId, newBooking);
 
-      // 2. Dispatch Admin WhatsApp Alert & Confirmation Emails in parallel
-      const [whatsappAlert, emailResult] = await Promise.all([
-        triggerAdminWhatsAppAlert(newBooking, socials?.whatsapp),
-        triggerBookingConfirmationEmails(newBooking, ownerEmail).catch((e) => {
-          console.error('Booking email trigger error:', e);
-          return undefined;
-        }),
+      // 2. Dispatch Admin WhatsApp Alert & Confirmation Emails in parallel (bounded so UI never hangs)
+      const fallbackWa = triggerAdminWhatsAppAlert(newBooking, socials?.whatsapp).catch(() => undefined);
+      const emailPromise = triggerBookingConfirmationEmails(newBooking, ownerEmail).catch((e) => {
+        console.error('Booking email trigger error:', e);
+        return undefined;
+      });
+
+      const [whatsappAlert, emailResult] = await Promise.race([
+        Promise.all([fallbackWa, emailPromise]),
+        new Promise<[undefined, undefined]>((resolve) =>
+          window.setTimeout(() => resolve([undefined, undefined]), 4000)
+        ),
       ]);
 
-      // 3. Persist WhatsApp delivery status & URL on the stored booking document
+      const resolvedWhatsApp = whatsappAlert || buildFallbackWhatsAppAlert(newBooking, socials?.whatsapp);
       const enrichedBooking: Booking = {
         ...newBooking,
-        whatsappAlertStatus: whatsappAlert.mode,
-        whatsappAlertUrl: whatsappAlert.whatsappUrl,
-        whatsappAlertSentAt: whatsappAlert.timestamp,
-        whatsappAlertProvider: whatsappAlert.provider,
+        whatsappAlertStatus: resolvedWhatsApp.mode,
+        whatsappAlertUrl: resolvedWhatsApp.whatsappUrl,
+        whatsappAlertSentAt: resolvedWhatsApp.timestamp,
+        whatsappAlertProvider: resolvedWhatsApp.provider,
       };
 
-      await setFirestoreDoc('bookings', bookingId, enrichedBooking);
+      setFirestoreDoc('bookings', bookingId, enrichedBooking).catch((err) =>
+        console.warn('Non-blocking booking metadata enrichment failed:', err)
+      );
       setBookings((prev) => [enrichedBooking, ...prev.filter((b) => b.id !== bookingId)]);
 
-      return { success: true, booking: enrichedBooking, whatsappAlert, emailResult };
+      return { success: true, booking: enrichedBooking, whatsappAlert: resolvedWhatsApp, emailResult };
     } catch (err) {
       console.error('Error saving booking to Firestore:', err);
       // Fallback via Express API (also stores booking & triggers WhatsApp + Email alert)

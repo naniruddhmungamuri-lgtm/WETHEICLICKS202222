@@ -1,7 +1,10 @@
 import 'dotenv/config';
 import express from 'express';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'path';
+import { promisify } from 'node:util';
 import nodemailer from 'nodemailer';
 import { createServer as createViteServer } from 'vite';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -1255,6 +1258,123 @@ async function startServer() {
       res.json({ success: true, deletedPath: rawPath });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to delete from Supabase Storage.' });
+    }
+  });
+
+  const execFileAsync = promisify(execFile);
+
+  app.post('/api/supabase/ensure-h264', async (req, res) => {
+    const cfg = getSupabaseStorageConfig();
+    if (!cfg.configured || !cfg.hasServiceRole) {
+      res.json({ success: true, converted: false, skipped: true, reason: 'missing_service_role' });
+      return;
+    }
+
+    const rawPath = String(req.body?.storagePath || '').trim();
+    if (!rawPath || rawPath.includes('..') || !rawPath.startsWith('reels/')) {
+      res.status(400).json({ error: 'Invalid Supabase reel storage path.' });
+      return;
+    }
+
+    let tmpInput = '';
+    let tmpOutput = '';
+    try {
+      const supabase = createClient(cfg.url, cfg.key, { auth: { persistSession: false } });
+      const bucketCheck = await ensureSupabasePublicBucket(supabase, cfg.bucket, cfg.hasServiceRole, cfg.url);
+      const targetBucket = bucketCheck.bucket || cfg.bucket;
+      const { data: pub } = supabase.storage.from(targetBucket).getPublicUrl(rawPath);
+
+      const { stdout: probeOut } = await execFileAsync(
+        'ffprobe',
+        ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name', '-of', 'json', pub.publicUrl],
+        { timeout: 25000 }
+      );
+      const parsed = JSON.parse(probeOut || '{}') as {
+        streams?: Array<{ codec_type?: string; codec_name?: string }>;
+      };
+      const videoStream = (parsed.streams || []).find((s) => s.codec_type === 'video');
+      const videoCodec = (videoStream?.codec_name || '').toLowerCase();
+
+      if (!videoCodec || videoCodec === 'h264') {
+        res.json({ success: true, converted: false, codec: videoCodec || 'unknown', publicUrl: pub.publicUrl });
+        return;
+      }
+
+      const upstream = await fetch(pub.publicUrl);
+      if (!upstream.ok) {
+        res.status(502).json({ error: `Unable to fetch reel for transcoding (HTTP ${upstream.status}).` });
+        return;
+      }
+
+      const inputBuf = Buffer.from(await upstream.arrayBuffer());
+      const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      tmpInput = path.join(os.tmpdir(), `iclicks-in-${stamp}.mp4`);
+      tmpOutput = path.join(os.tmpdir(), `iclicks-out-${stamp}.mp4`);
+      await fs.promises.writeFile(tmpInput, inputBuf);
+
+      const runTranscode = async (crf: string) => {
+        await execFileAsync(
+          'ffmpeg',
+          [
+            '-y',
+            '-i',
+            tmpInput,
+            '-c:v',
+            'libx264',
+            '-preset',
+            'veryfast',
+            '-crf',
+            crf,
+            '-pix_fmt',
+            'yuv420p',
+            '-profile:v',
+            'high',
+            '-level',
+            '4.1',
+            '-movflags',
+            '+faststart',
+            '-c:a',
+            'aac',
+            '-b:a',
+            '128k',
+            tmpOutput,
+          ],
+          { timeout: 180000 }
+        );
+      };
+
+      await runTranscode('23');
+      let outBuf = await fs.promises.readFile(tmpOutput);
+      if (outBuf.length > 49 * 1024 * 1024) {
+        await runTranscode('28');
+        outBuf = await fs.promises.readFile(tmpOutput);
+      }
+
+      const { error: uploadErr } = await supabase.storage.from(targetBucket).upload(rawPath, outBuf, {
+        contentType: 'video/mp4',
+        upsert: true,
+        cacheControl: '3600',
+      });
+      if (uploadErr) {
+        res.status(500).json({ error: uploadErr.message || 'Failed to save converted H.264 video.' });
+        return;
+      }
+
+      res.json({
+        success: true,
+        converted: true,
+        previousCodec: videoCodec,
+        codec: 'h264',
+        publicUrl: pub.publicUrl,
+        sizeBytes: outBuf.length,
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to convert video codec.',
+      });
+    } finally {
+      if (tmpInput) fs.promises.unlink(tmpInput).catch(() => {});
+      if (tmpOutput) fs.promises.unlink(tmpOutput).catch(() => {});
     }
   });
 

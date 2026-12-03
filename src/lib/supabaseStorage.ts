@@ -163,6 +163,33 @@ function uploadViaServerProxyWithProgress(
   });
 }
 
+export async function ensureSupabaseReelH264(storagePath: string): Promise<{
+  converted: boolean;
+  codec?: string;
+}> {
+  if (!storagePath || !storagePath.startsWith('reels/')) {
+    return { converted: false };
+  }
+  try {
+    const res = await fetch('/api/supabase/ensure-h264', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ storagePath }),
+    });
+    const ctype = res.headers.get('content-type') || '';
+    if (!res.ok || !ctype.includes('application/json')) {
+      return { converted: false };
+    }
+    const data = await res.json();
+    return {
+      converted: Boolean(data?.converted),
+      codec: typeof data?.codec === 'string' ? data.codec : undefined,
+    };
+  } catch {
+    return { converted: false };
+  }
+}
+
 export async function uploadReelMediaToSupabase(
   file: File,
   options?: {
@@ -193,10 +220,17 @@ export async function uploadReelMediaToSupabase(
     throw new Error(`SUPABASE_NOT_CONFIGURED: ${prepData?.error || 'Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.'}`);
   }
 
+  let uploadedResult: SupabaseReelUploadResult | null = null;
+
   if (prepRes.ok && prepData?.signedUrl && prepData?.publicUrl) {
     try {
-      await uploadViaSignedUrlWithProgress(prepData.signedUrl, file, contentType, options?.onProgress);
-      return {
+      await uploadViaSignedUrlWithProgress(
+        prepData.signedUrl,
+        file,
+        contentType,
+        (pct) => options?.onProgress?.(folder === 'reels' ? Math.min(92, pct) : pct)
+      );
+      uploadedResult = {
         publicUrl: prepData.publicUrl as string,
         storagePath: String(prepData.path || ''),
         bucket: String(prepData.bucket || 'reels'),
@@ -205,20 +239,33 @@ export async function uploadReelMediaToSupabase(
       };
     } catch (directErr) {
       if (file.size <= 28 * 1024 * 1024) {
-        return uploadViaServerProxyWithProgress(file, folder, contentType, options?.onProgress);
+        uploadedResult = await uploadViaServerProxyWithProgress(file, folder, contentType, (pct) =>
+          options?.onProgress?.(folder === 'reels' ? Math.min(92, pct) : pct)
+        );
+      } else {
+        throw directErr;
       }
-      throw directErr;
     }
+  } else if (file.size <= 28 * 1024 * 1024) {
+    uploadedResult = await uploadViaServerProxyWithProgress(file, folder, contentType, (pct) =>
+      options?.onProgress?.(folder === 'reels' ? Math.min(92, pct) : pct)
+    );
   }
 
-  if (file.size <= 28 * 1024 * 1024) {
-    return uploadViaServerProxyWithProgress(file, folder, contentType, options?.onProgress);
+  if (!uploadedResult) {
+    throw new Error(
+      prepData?.error ||
+        'Unable to prepare signed Supabase Storage upload. Set SUPABASE_SERVICE_ROLE_KEY for files over 28 MB.'
+    );
   }
 
-  throw new Error(
-    prepData?.error ||
-      'Unable to prepare signed Supabase Storage upload. Set SUPABASE_SERVICE_ROLE_KEY for files over 28 MB.'
-  );
+  if (folder === 'reels' && uploadedResult.storagePath) {
+    options?.onProgress?.(95);
+    await ensureSupabaseReelH264(uploadedResult.storagePath);
+    options?.onProgress?.(100);
+  }
+
+  return uploadedResult;
 }
 
 export async function listSupabaseReelVideos(): Promise<SupabaseVideoItem[]> {

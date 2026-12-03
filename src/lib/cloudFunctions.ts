@@ -59,6 +59,20 @@ export function buildBookingMailtoUrl(booking: Booking): string {
  * Triggers real booking notification emails to the owner and confirmation to the client.
  * Uses server-side Nodemailer/Resend when configured, or falls back to FormSubmit.co for static deployments.
  */
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit,
+  timeoutMs = 3500
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export async function triggerBookingConfirmationEmails(
   booking: Booking,
   adminEmail?: string
@@ -69,11 +83,15 @@ export async function triggerBookingConfirmationEmails(
   const clientSubject = `Booking Confirmation [${booking.id}] - iCLICKS`;
 
   try {
-    const response = await fetch('/api/functions/booking-email', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ booking, adminEmail: targetAdminEmail }),
-    });
+    const response = await fetchWithTimeout(
+      '/api/functions/booking-email',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ booking, adminEmail: targetAdminEmail }),
+      },
+      3500
+    );
 
     const contentType = response.headers.get('content-type') || '';
     if (response.ok && contentType.includes('application/json')) {
@@ -83,12 +101,12 @@ export async function triggerBookingConfirmationEmails(
       }
     }
   } catch (error) {
-    console.warn('[Booking Email] Server endpoint unavailable, trying FormSubmit fallback:', error);
+    console.warn('[Booking Email] Server endpoint unavailable or timed out, trying FormSubmit fallback:', error);
   }
 
-  // Zero-config fallback via FormSubmit.co AJAX endpoint (works on static Vercel deployments too)
+  // Zero-config fallback via FormSubmit.co AJAX endpoint (bounded timeout so UI never hangs)
   try {
-    const formSubmitRes = await fetch(
+    const formSubmitRes = await fetchWithTimeout(
       `https://formsubmit.co/ajax/${encodeURIComponent(targetAdminEmail)}`,
       {
         method: 'POST',
@@ -111,7 +129,8 @@ export async function triggerBookingConfirmationEmails(
           Venue_Location: booking.location || 'N/A',
           Preferred_Call_Time: booking.preferredCallTime,
         }),
-      }
+      },
+      3500
     );
 
     if (formSubmitRes.ok) {
@@ -213,18 +232,23 @@ export async function triggerAdminWhatsAppAlert(
   adminWhatsApp?: string
 ): Promise<WhatsAppTriggerResult> {
   try {
-    const response = await fetch('/api/functions/booking-whatsapp', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ booking, adminWhatsApp }),
-    });
+    const response = await fetchWithTimeout(
+      '/api/functions/booking-whatsapp',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ booking, adminWhatsApp }),
+      },
+      2500
+    );
 
-    if (response.ok) {
+    const contentType = response.headers.get('content-type') || '';
+    if (response.ok && contentType.includes('application/json')) {
       const data = (await response.json()) as WhatsAppTriggerResult;
       return data;
     }
   } catch (error) {
-    console.warn('[WhatsApp Alert] Backend call failed, falling back to direct WhatsApp link:', error);
+    console.warn('[WhatsApp Alert] Backend call unavailable or timed out, falling back to direct WhatsApp link:', error);
   }
 
   return buildFallbackWhatsAppAlert(booking, adminWhatsApp);

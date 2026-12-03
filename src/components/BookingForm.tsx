@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Calendar, MapPin, Phone, Mail, Clock, CheckCircle, Send, Sparkles, User, AlertCircle, Building, FileText, MessageCircle } from 'lucide-react';
 import { Booking, CityOption, EventType, FormConfig, PreferredCallTime } from '../types';
 import { EmailTriggerResult, WhatsAppTriggerResult } from '../lib/cloudFunctions';
@@ -31,6 +31,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
   const [preferredCallTime, setPreferredCallTime] = useState<PreferredCallTime>('Morning (10 AM - 12 PM)');
   const [customFieldsData, setCustomFieldsData] = useState<Record<string, string>>({});
 
+  const sectionRef = useRef<HTMLElement | null>(null);
   const [loading, setLoading] = useState(false);
   const [submittedBooking, setSubmittedBooking] = useState<Booking | null>(null);
   const [whatsappAlert, setWhatsappAlert] = useState<WhatsAppTriggerResult | null>(null);
@@ -45,6 +46,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setErrorMessage('');
 
     if (
@@ -79,6 +81,9 @@ export const BookingForm: React.FC<BookingFormProps> = ({
         setSubmittedBooking(res.booking);
         setWhatsappAlert(res.whatsappAlert || null);
         setEmailResult(res.emailResult || null);
+        window.requestAnimationFrame(() => {
+          sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
       } else {
         setErrorMessage('Failed to submit booking. Please try again.');
       }
@@ -91,7 +96,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
   };
 
   return (
-    <section id="booking-section" className="py-24 px-5 md:px-16 bg-transparent relative border-t border-white/10">
+    <section ref={sectionRef} id="booking-section" className="py-24 px-5 md:px-16 bg-transparent relative border-t border-white/10">
       <div className="max-w-4xl mx-auto relative z-10">
         {/* Header */}
         <div className="text-center mb-12">
@@ -263,6 +268,8 @@ export const BookingForm: React.FC<BookingFormProps> = ({
                   setCity('');
                   setEventDate('');
                   setLocation('');
+                  setPreferredCallTime('Morning (10 AM - 12 PM)');
+                  setCustomFieldsData({});
                 }}
                 className="px-6 py-3 bg-[#00cbfe] text-black font-bold font-heading text-xs rounded-full shadow-lg hover:brightness-110"
               >

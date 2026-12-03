@@ -3,7 +3,6 @@ import {
   Play,
   Pause,
   Music,
-  Eye,
   Film,
   X,
   ChevronLeft,
@@ -137,6 +136,12 @@ const ReelCardVideo: React.FC<ReelCardVideoProps> = ({ src, shouldPlay, posterUr
       loop
       playsInline
       preload="metadata"
+      onLoadedData={(e) => {
+        const el = e.currentTarget;
+        if (el.videoWidth === 0 && el.videoHeight === 0) {
+          setHasError(true);
+        }
+      }}
       onError={() => setHasError(true)}
       className="absolute inset-0 w-full h-full object-cover pointer-events-none"
     />
@@ -167,6 +172,7 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
   const [selectedTag, setSelectedTag] = useState<string>('All');
   const [videoModalReel, setVideoModalReel] = useState<Reel | null>(null);
   const [videoLoadError, setVideoLoadError] = useState(false);
+  const [videoCodecUnsupported, setVideoCodecUnsupported] = useState(false);
   const [useDriveEmbedFallback, setUseDriveEmbedFallback] = useState(false);
   const [viewMode, setViewMode] = useState<'3d' | 'grid'>('3d');
 
@@ -199,6 +205,7 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
   const handleOpenReel = (reel: Reel) => {
     stopStandaloneAudio();
     setVideoLoadError(false);
+    setVideoCodecUnsupported(false);
     setUseDriveEmbedFallback(false);
     setVideoModalReel(reel);
   };
@@ -395,15 +402,39 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
                     </p>
                   </div>
                 ) : (
-                  <video
-                    key={modalDirectVideoUrl}
-                    src={modalDirectVideoUrl}
-                    controls
-                    autoPlay
-                    playsInline
-                    onError={() => setVideoLoadError(true)}
-                    className="w-full max-h-[70vh] rounded-2xl bg-black object-contain"
-                  />
+                  <div className="w-full flex flex-col items-center gap-3">
+                    <video
+                      key={modalDirectVideoUrl}
+                      src={modalDirectVideoUrl}
+                      controls
+                      autoPlay
+                      playsInline
+                      onLoadedData={(e) => {
+                        const el = e.currentTarget;
+                        if (el.videoWidth === 0 && el.videoHeight === 0) {
+                          setVideoCodecUnsupported(true);
+                        } else {
+                          setVideoCodecUnsupported(false);
+                        }
+                      }}
+                      onError={() => setVideoLoadError(true)}
+                      className="w-full max-h-[70vh] rounded-2xl bg-black object-contain"
+                    />
+                    {videoCodecUnsupported && (
+                      <div className="w-full max-w-lg rounded-xl bg-amber-500/15 border border-amber-400/40 px-4 py-2.5 text-center text-xs text-amber-200">
+                        This video uses HEVC/H.265 encoding which some desktop browsers play as audio-only. Re-upload via the studio portal to convert it to H.264, or{' '}
+                        <a
+                          href={modalDirectVideoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="underline font-semibold text-[#00cbfe]"
+                        >
+                          open video directly
+                        </a>
+                        .
+                      </div>
+                    )}
+                  </div>
                 )
               ) : videoModalReel.audioUrl ? (
                 <div className="text-center space-y-4 max-w-md w-full py-10 px-4">
@@ -625,15 +656,9 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
                     </div>
 
                     <div className="absolute bottom-0 inset-x-0 p-4 sm:p-5 z-20 pointer-events-none text-left">
-                      <h3 className="text-base sm:text-lg font-extrabold text-white font-heading leading-snug line-clamp-2 mb-1">
+                      <h3 className="text-base sm:text-lg font-extrabold text-white font-heading leading-snug line-clamp-2">
                         {reel.title}
                       </h3>
-                      <div className="flex items-center justify-between text-[11px] font-sans text-neutral-300 font-medium">
-                        <span className="flex items-center gap-1">
-                          <Eye size={12} className="text-[#00cbfe]" /> {reel.views}
-                        </span>
-                        <span>{reel.duration}</span>
-                      </div>
                     </div>
                   </div>
                 );
@@ -751,13 +776,9 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
                   </div>
 
                   <div className="relative z-10 text-left">
-                    <h3 className="text-lg font-extrabold text-white font-heading line-clamp-1 mb-1">
+                    <h3 className="text-lg font-extrabold text-white font-heading line-clamp-1">
                       {reel.title}
                     </h3>
-                    <div className="flex items-center justify-between text-xs text-neutral-300">
-                      <span>{reel.views}</span>
-                      <span>{reel.duration}</span>
-                    </div>
                   </div>
                 </div>
               );
