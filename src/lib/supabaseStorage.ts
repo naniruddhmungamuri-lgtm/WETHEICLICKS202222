@@ -4,6 +4,7 @@ export interface SupabaseStorageStatus {
   bucket: string;
   ready: boolean;
   message: string;
+  staticHost?: boolean;
 }
 
 export interface SupabaseReelUploadResult {
@@ -25,7 +26,9 @@ export interface SupabaseVideoItem {
 
 export async function getSupabaseStorageStatus(): Promise<SupabaseStorageStatus> {
   try {
-    const res = await fetch('/api/supabase/status');
+    const res = await fetch(`/api/supabase/status?t=${Date.now()}`, {
+      cache: 'no-store',
+    });
     const ctype = res.headers.get('content-type') || '';
     if (!ctype.includes('application/json')) {
       return {
@@ -33,7 +36,8 @@ export async function getSupabaseStorageStatus(): Promise<SupabaseStorageStatus>
         hasServiceRole: false,
         bucket: 'reels',
         ready: false,
-        message: 'Supabase Storage backend route is unavailable on static hosting.',
+        staticHost: true,
+        message: 'Supabase Storage backend route is unavailable on this host. Re-deploy from AI Studio or host with server.ts enabled.',
       };
     }
     const data = await res.json();
@@ -42,6 +46,7 @@ export async function getSupabaseStorageStatus(): Promise<SupabaseStorageStatus>
       hasServiceRole: Boolean(data?.hasServiceRole),
       bucket: String(data?.bucket || 'reels'),
       ready: Boolean(data?.ready),
+      staticHost: false,
       message: String(data?.message || ''),
     };
   } catch {

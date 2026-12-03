@@ -1033,6 +1033,7 @@ async function startServer() {
   };
 
   app.get('/api/supabase/status', async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     const cfg = getSupabaseStorageConfig();
     if (!cfg.configured) {
       res.json({
@@ -1175,6 +1176,7 @@ async function startServer() {
   );
 
   app.get('/api/supabase/reels', async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     const cfg = getSupabaseStorageConfig();
     if (!cfg.configured) {
       res.status(503).json({

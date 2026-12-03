@@ -3269,17 +3269,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[10px] font-mono font-bold">
                           Bucket Setup Needed
                         </span>
+                      ) : supabaseStatus?.staticHost ? (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[10px] font-mono font-bold">
+                          Backend Server Required
+                        </span>
                       ) : (
                         <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[10px] font-mono font-bold">
-                          Add Secrets to Activate
+                          Add Secrets / Re-publish Live Site
                         </span>
                       )}
                     </div>
                     <p className="text-xs text-slate-400 mt-0.5">
                       {supabaseStatus?.configured && supabaseStatus?.ready
                         ? `Ready for fast CDN MP4/MOV reel streaming across preview & live domains.`
-                        : supabaseStatus?.message ||
-                          'Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in AI Studio Secrets (free Supabase tier) for 1-click CDN reel uploads.'}
+                        : supabaseStatus?.staticHost
+                          ? supabaseStatus.message
+                          : supabaseStatus?.message ||
+                            'Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in AI Studio Secrets, then re-publish/share so the live website picks up the new secrets.'}
                     </p>
                   </div>
                 </div>
