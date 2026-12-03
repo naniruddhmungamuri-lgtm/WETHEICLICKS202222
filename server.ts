@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'path';
 import nodemailer from 'nodemailer';
 import { createServer as createViteServer } from 'vite';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { initialBookings, initialFormConfig, initialPackages, initialReels, initialSlots, initialSocials, initialTeamMembers } from './src/data/initialData';
 import { Booking, FormConfig, Package, Reel, SlotAssignment } from './src/types';
 import { generateRobotsTxt, generateSitemapScriptPayload, generateSitemapXml } from './sitemap.js';
@@ -962,37 +962,58 @@ async function startServer() {
 
   let ensuredSupabaseBucketKey = '';
   const ensureSupabasePublicBucket = async (
-    supabase: ReturnType<typeof createClient>,
+    supabase: SupabaseClient<any, any, any>,
     bucket: string,
     hasServiceRole: boolean,
     url: string
-  ) => {
+  ): Promise<{ ready: boolean; bucket: string; error?: string }> => {
     const cacheKey = `${url}:${bucket}`;
-    if (ensuredSupabaseBucketKey === cacheKey) return { ready: true as const };
+    if (ensuredSupabaseBucketKey === cacheKey) {
+      return { ready: true, bucket };
+    }
 
     const { data: existingBucket, error: getErr } = await supabase.storage.getBucket(bucket);
     if (existingBucket && !getErr) {
+      const resolvedName = existingBucket.name || existingBucket.id || bucket;
       if (!existingBucket.public && hasServiceRole) {
-        await supabase.storage.updateBucket(bucket, { public: true, fileSizeLimit: 524288000 });
+        await supabase.storage.updateBucket(resolvedName, { public: true });
       }
-      ensuredSupabaseBucketKey = cacheKey;
-      return { ready: true as const };
+      if (resolvedName === bucket) {
+        ensuredSupabaseBucketKey = cacheKey;
+      }
+      return { ready: true, bucket: resolvedName };
+    }
+
+    // Check listBuckets in case bucket exists with different casing or getBucket lacked permissions
+    const { data: allBuckets } = await supabase.storage.listBuckets();
+    if (Array.isArray(allBuckets) && allBuckets.length > 0) {
+      const matched = allBuckets.find(
+        (b) => b.name?.toLowerCase() === bucket.toLowerCase() || b.id?.toLowerCase() === bucket.toLowerCase()
+      );
+      if (matched) {
+        const resolvedName = matched.name || matched.id || bucket;
+        if (!matched.public && hasServiceRole) {
+          await supabase.storage.updateBucket(resolvedName, { public: true });
+        }
+        return { ready: true, bucket: resolvedName };
+      }
     }
 
     if (hasServiceRole) {
+      // Omit fileSizeLimit so Supabase uses the project's plan max (50 MB on Free tier, 5 GB+ on Pro)
       const { error: createErr } = await supabase.storage.createBucket(bucket, {
         public: true,
-        fileSizeLimit: 524288000,
       });
       if (!createErr || createErr.message?.toLowerCase().includes('already exists')) {
         ensuredSupabaseBucketKey = cacheKey;
-        return { ready: true as const };
+        return { ready: true, bucket };
       }
-      return { ready: false as const, error: createErr.message };
+      return { ready: false, bucket, error: createErr.message };
     }
 
     return {
-      ready: false as const,
+      ready: false,
+      bucket,
       error: `Bucket "${bucket}" was not found or cannot be verified with anon key alone. Create a public bucket named "${bucket}" in Supabase Storage or set SUPABASE_SERVICE_ROLE_KEY.`,
     };
   };
@@ -1030,10 +1051,10 @@ async function startServer() {
       res.json({
         configured: true,
         hasServiceRole: cfg.hasServiceRole,
-        bucket: cfg.bucket,
+        bucket: bucketCheck.bucket,
         ready: bucketCheck.ready,
         message: bucketCheck.ready
-          ? `Connected to Supabase Storage bucket "${cfg.bucket}".`
+          ? `Connected to Supabase Storage bucket "${bucketCheck.bucket}".`
           : bucketCheck.error || `Bucket "${cfg.bucket}" check failed.`,
       });
     } catch (err) {
@@ -1064,29 +1085,30 @@ async function startServer() {
 
       const bucketCheck = await ensureSupabasePublicBucket(supabase, cfg.bucket, cfg.hasServiceRole, cfg.url);
       if (!bucketCheck.ready && cfg.hasServiceRole) {
-        res.status(500).json({ error: bucketCheck.error || 'Could not initialize Supabase Storage bucket.' });
+        res.status(400).json({ error: bucketCheck.error || 'Could not initialize Supabase Storage bucket.' });
         return;
       }
 
-      const { data, error } = await supabase.storage.from(cfg.bucket).createSignedUploadUrl(objectPath, {
+      const targetBucket = bucketCheck.bucket || cfg.bucket;
+      const { data, error } = await supabase.storage.from(targetBucket).createSignedUploadUrl(objectPath, {
         upsert: true,
       });
 
       if (error || !data?.signedUrl) {
         res.status(400).json({
-          error: error?.message || 'Unable to generate Supabase signed upload URL. Ensure SUPABASE_SERVICE_ROLE_KEY or bucket upload policy is set.',
+          error: error?.message || `Unable to generate signed upload URL for bucket "${targetBucket}". Ensure SUPABASE_SERVICE_ROLE_KEY is set or bucket exists.`,
         });
         return;
       }
 
-      const { data: pub } = supabase.storage.from(cfg.bucket).getPublicUrl(objectPath);
+      const { data: pub } = supabase.storage.from(targetBucket).getPublicUrl(objectPath);
       res.json({
         success: true,
         signedUrl: data.signedUrl,
         token: data.token,
         path: data.path || objectPath,
         publicUrl: pub.publicUrl,
-        bucket: cfg.bucket,
+        bucket: targetBucket,
       });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to prepare Supabase upload.' });
@@ -1119,9 +1141,14 @@ async function startServer() {
         const objectPath = buildSafeSupabaseObjectPath(headerName, folder);
 
         const supabase = createClient(cfg.url, cfg.key, { auth: { persistSession: false } });
-        await ensureSupabasePublicBucket(supabase, cfg.bucket, cfg.hasServiceRole, cfg.url);
+        const bucketCheck = await ensureSupabasePublicBucket(supabase, cfg.bucket, cfg.hasServiceRole, cfg.url);
+        if (!bucketCheck.ready && cfg.hasServiceRole) {
+          res.status(400).json({ error: bucketCheck.error || `Supabase bucket "${cfg.bucket}" is not available.` });
+          return;
+        }
 
-        const { error } = await supabase.storage.from(cfg.bucket).upload(objectPath, rawBody, {
+        const targetBucket = bucketCheck.bucket || cfg.bucket;
+        const { error } = await supabase.storage.from(targetBucket).upload(objectPath, rawBody, {
           contentType,
           upsert: true,
           cacheControl: '3600',
@@ -1132,12 +1159,12 @@ async function startServer() {
           return;
         }
 
-        const { data: pub } = supabase.storage.from(cfg.bucket).getPublicUrl(objectPath);
+        const { data: pub } = supabase.storage.from(targetBucket).getPublicUrl(objectPath);
         res.json({
           success: true,
           publicUrl: pub.publicUrl,
           storagePath: objectPath,
-          bucket: cfg.bucket,
+          bucket: targetBucket,
           sizeBytes: rawBody.length,
         });
       } catch (err) {
@@ -1159,9 +1186,14 @@ async function startServer() {
 
     try {
       const supabase = createClient(cfg.url, cfg.key, { auth: { persistSession: false } });
-      await ensureSupabasePublicBucket(supabase, cfg.bucket, cfg.hasServiceRole, cfg.url);
+      const bucketCheck = await ensureSupabasePublicBucket(supabase, cfg.bucket, cfg.hasServiceRole, cfg.url);
+      if (!bucketCheck.ready && cfg.hasServiceRole) {
+        res.status(400).json({ error: bucketCheck.error || `Bucket "${cfg.bucket}" could not be found or created.` });
+        return;
+      }
 
-      const { data, error } = await supabase.storage.from(cfg.bucket).list('reels', {
+      const targetBucket = bucketCheck.bucket || cfg.bucket;
+      const { data, error } = await supabase.storage.from(targetBucket).list('reels', {
         limit: 100,
         sortBy: { column: 'created_at', order: 'desc' },
       });
@@ -1175,7 +1207,7 @@ async function startServer() {
         .filter((item) => item.name && !item.name.startsWith('.'))
         .map((item) => {
           const objectPath = `reels/${item.name}`;
-          const { data: pub } = supabase.storage.from(cfg.bucket).getPublicUrl(objectPath);
+          const { data: pub } = supabase.storage.from(targetBucket).getPublicUrl(objectPath);
           const meta = item.metadata as { size?: number; mimetype?: string } | null;
           return {
             name: item.name,
@@ -1187,7 +1219,7 @@ async function startServer() {
           };
         });
 
-      res.json({ success: true, bucket: cfg.bucket, files });
+      res.json({ success: true, bucket: targetBucket, files });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to list Supabase reels.' });
     }
@@ -1211,7 +1243,9 @@ async function startServer() {
       }
 
       const supabase = createClient(cfg.url, cfg.key, { auth: { persistSession: false } });
-      const { error } = await supabase.storage.from(cfg.bucket).remove([rawPath]);
+      const bucketCheck = await ensureSupabasePublicBucket(supabase, cfg.bucket, cfg.hasServiceRole, cfg.url);
+      const targetBucket = bucketCheck.bucket || cfg.bucket;
+      const { error } = await supabase.storage.from(targetBucket).remove([rawPath]);
       if (error) {
         res.status(400).json({ error: error.message });
         return;

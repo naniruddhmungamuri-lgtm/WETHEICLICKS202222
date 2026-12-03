@@ -79,7 +79,22 @@ function uploadViaSignedUrlWithProgress(
         onProgress?.(100);
         resolve();
       } else {
-        reject(new Error(`SUPABASE_SIGNED_UPLOAD_HTTP_${xhr.status}`));
+        let parsedMessage = '';
+        try {
+          const body = JSON.parse(xhr.responseText || '{}');
+          parsedMessage = body?.message || body?.error || '';
+        } catch {
+          parsedMessage = '';
+        }
+        if (xhr.status === 413 || /maximum allowed size/i.test(parsedMessage)) {
+          reject(
+            new Error(
+              'Video exceeds your Supabase Storage per-file limit (50 MB on Free tier). Compress the video under 50 MB or sign in with Google Drive for larger 4K files.'
+            )
+          );
+          return;
+        }
+        reject(new Error(parsedMessage || `SUPABASE_SIGNED_UPLOAD_HTTP_${xhr.status}`));
       }
     };
 
