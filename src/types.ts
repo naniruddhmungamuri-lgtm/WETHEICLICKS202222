@@ -1,26 +1,6 @@
-export type EventType =
-  | 'Cinematic Wedding'
-  | 'Pre-Wedding Shoot'
-  | 'Sangeet & Haldi'
-  | 'Royal Reception'
-  | 'Corporate Gala'
-  | 'Commercial & Product'
-  | 'Fashion & Portraiture'
-  | 'Birthday & Milestone';
+export type EventType = string;
 
-export type CityOption =
-  | 'Mumbai'
-  | 'Delhi NCR'
-  | 'Jaipur'
-  | 'Udaipur'
-  | 'Hyderabad'
-  | 'Bengaluru'
-  | 'Kolkata'
-  | 'Chennai'
-  | 'Pune'
-  | 'Ahmedabad'
-  | 'Goa'
-  | 'Other';
+export type CityOption = string;
 
 export type PreferredCallTime = 'Morning (10 AM - 12 PM)' | 'Afternoon (2 PM - 5 PM)' | 'Evening (6 PM - 9 PM)';
 
@@ -53,6 +33,8 @@ export interface Reel {
   coverImage: string;
   videoUrl?: string;
   audioUrl?: string; // MP3 Audio URL or Base64
+  driveFileId?: string;
+  storageProvider?: 'google-drive' | 'server' | 'external';
   views: string;
   duration: string;
   date: string;
@@ -127,19 +109,22 @@ export interface SlotAssignment {
 
 export interface SocialLinks {
   instagram: string;
-  youtube: string;
+  youtube?: string;
   facebook: string;
   whatsapp: string;
-  whatsappContactName?: string; // e.g. 'Studio Director'
-  whatsappContactType?: 'Bot / AI Assistant' | 'Studio Director' | 'Lead Cinematographer' | 'Customer Support';
+  whatsappContactName?: string; // e.g. 'Creative Director'
+  whatsappContactType?: 'Bot / AI Assistant' | 'Creative Director' | 'Studio Director' | 'Lead Cinematographer' | 'Customer Support';
   whatsappGreeting?: string; // Custom default template greeting
-  twitter: string;
-  linkedin: string;
+  twitter?: string;
+  linkedin?: string;
   phone: string;
   email: string;
   address: string;
   customLogoUrl?: string;
   studioHubs?: string[];
+  googleSheetId?: string;
+  googleSheetUrl?: string;
+  googleSheetLastSyncedAt?: string;
 }
 
 export interface WhyChoosePillar {

@@ -12,21 +12,24 @@ export const WhatsAppFloatingButton: React.FC<WhatsAppFloatingButtonProps> = ({ 
   // Extract contact details & phone number from socials
   const rawNumber = socials?.whatsapp || socials?.phone || '+919876543210';
   const cleanNumber = rawNumber.replace(/[^0-9]/g, '');
-  const contactName = socials?.whatsappContactName || 'Studio Director';
-  const contactType = socials?.whatsappContactType || 'Studio Director';
-  const rawGreeting = socials?.whatsappGreeting || 'Hello ICLICKS Studio! I would like to inquire about your 4K cinema coverage, packages, and date availability.';
+  const rawContactName = socials?.whatsappContactName || 'Creative Director';
+  const contactName = rawContactName.replace(/\bstudio\b/gi, '').trim() || 'Creative Director';
+  const rawGreeting =
+    socials?.whatsappGreeting ||
+    'Hello iCLICKS! I would like to inquire about your 4K cinema coverage, packages, and date availability.';
+  const sanitizedGreeting = rawGreeting.replace(/\s*\bstudio\b/gi, '');
 
-  const encodedMessage = encodeURIComponent(rawGreeting);
+  const encodedMessage = encodeURIComponent(sanitizedGreeting);
   const whatsappUrl = `https://wa.me/${cleanNumber}?text=${encodedMessage}`;
 
   return (
     <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3 pointer-events-auto">
       {/* Floating Chat Tooltip Box */}
       {isOpenTooltip && (
-        <div className="bg-[#121212]/95 border border-emerald-500/40 rounded-2xl p-4 shadow-[0_10px_30px_rgba(0,0,0,0.8)] backdrop-blur-xl max-w-xs animate-fade-in relative text-left font-sans">
+        <div className="glass-surface-strong border-emerald-400/35 rounded-2xl p-4 max-w-xs animate-fade-in relative text-left font-sans">
           <button
             onClick={() => setIsOpenTooltip(false)}
-            className="absolute top-2.5 right-2.5 text-neutral-400 hover:text-white p-1 rounded-full transition-colors"
+            className="absolute top-2.5 right-2.5 text-slate-400 hover:text-white p-1 rounded-full transition-colors"
             title="Close hint"
           >
             <X size={14} />
@@ -36,7 +39,7 @@ export const WhatsAppFloatingButton: React.FC<WhatsAppFloatingButtonProps> = ({ 
             Chat with {contactName}
           </h4>
 
-          <p className="text-[11px] text-neutral-300 leading-relaxed mb-3">
+          <p className="text-[11px] text-slate-300 leading-relaxed mb-3">
             Have questions about wedding dates, packages, or availability? Message our team directly on WhatsApp.
           </p>
 

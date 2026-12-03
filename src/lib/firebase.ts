@@ -13,10 +13,13 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 
 // Initialize Firebase App
-const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
+export const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
 
 // Initialize Firestore DB using custom database ID if provided in config
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId || undefined);
+const firestoreDatabaseId =
+  (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
+  'ai-studio-iclicksstudio-7bf6c09f-6ea4-49de-bc65-1d7111435d77';
+export const db = getFirestore(app, firestoreDatabaseId);
 export const auth = getAuth(app);
 
 // Validate connection to Firestore on boot

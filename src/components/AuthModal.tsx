@@ -48,7 +48,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     const cleanUserId = userIdInput.trim().toLowerCase();
     const cleanPass = passwordInput.trim();
 
-    const validAdminIds = ['iclicks2024', 'admin', 'iclicks', 'admin@iclicks.studio'];
+    const validAdminIds = ['iclicks2024', 'admin', 'iclicks', 'admin@wetheiclicks.com'];
     const validAdminPasses = ['iclicks@2023', 'iclicks2024', 'admin', 'admin123', 'iclicks'];
 
     if (portalTab === 'admin') {
@@ -109,7 +109,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           id: cleanUserId.toUpperCase().startsWith('TM-') ? cleanUserId.toUpperCase() : 'TM-101',
           name: 'Team Photographer',
           role: 'Cinematographer & Editor',
-          email: 'team@iclicks.studio',
+          email: 'crew@wetheiclicks.com',
           phone: '+91 98765 43210',
           accessKey: 'iclicks@2023',
           status: 'Active',
@@ -264,7 +264,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   return (
     <div className="max-w-md mx-auto relative z-10">
-      <div className="bg-[#121212]/95 border border-[#00cbfe]/30 rounded-3xl p-8 shadow-[0_0_50px_rgba(0,0,0,0.9)] backdrop-blur-2xl text-center">
+      <div className="glass-surface-strong border-[#00cbfe]/30 rounded-3xl p-8 text-center">
         {/* Logo */}
         <div className="mb-6 flex justify-center">
           <IClicksLogo size="lg" customLogoUrl={socials?.customLogoUrl} />
@@ -275,14 +275,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <div>
             <div className="flex items-center justify-center gap-2 mb-1">
               <Lock size={18} className="text-[#00cbfe]" />
-              <h2 className="text-2xl font-extrabold text-white font-heading">Studio Sign In</h2>
+              <h2 className="text-2xl font-extrabold text-white font-heading">Portal Sign In</h2>
             </div>
-            <p className="text-neutral-400 text-xs font-sans mb-4">
+            <p className="text-slate-400 text-xs font-sans mb-4">
               Choose your portal to sign in
             </p>
 
             {/* Portal Tab Switcher */}
-            <div className="flex bg-neutral-900 border border-neutral-800 p-1 rounded-2xl mb-6">
+            <div className="flex glass-subtle p-1 rounded-2xl mb-6">
               <button
                 type="button"
                 onClick={() => {
@@ -293,7 +293,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 className={`flex-1 py-2 text-xs font-mono font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 ${
                   portalTab === 'team'
                     ? 'bg-[#00cbfe] text-black shadow-[0_0_12px_rgba(0,203,254,0.3)]'
-                    : 'text-neutral-400 hover:text-white'
+                    : 'text-slate-400 hover:text-white'
                 }`}
               >
                 <Smartphone size={14} /> Team Portal
@@ -308,7 +308,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 className={`flex-1 py-2 text-xs font-mono font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 ${
                   portalTab === 'admin'
                     ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-[0_0_12px_rgba(59,130,246,0.3)]'
-                    : 'text-neutral-400 hover:text-white'
+                    : 'text-slate-400 hover:text-white'
                 }`}
               >
                 <ShieldCheck size={14} /> Admin Portal
@@ -316,14 +316,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
 
             {authError && (
-              <div className="mb-4 p-3 rounded-xl bg-red-950/80 border border-red-500/50 text-red-200 text-xs font-mono flex items-center gap-2 text-left">
+              <div className="mb-4 p-3 rounded-xl bg-red-500/15 border border-red-400/40 text-red-200 text-xs font-mono flex items-center gap-2 text-left">
                 <AlertCircle size={16} className="shrink-0 text-red-400" />
                 <span>{authError}</span>
               </div>
             )}
 
             {authSuccess && (
-              <div className="mb-4 p-3 rounded-xl bg-emerald-950/80 border border-emerald-500/50 text-emerald-200 text-xs font-mono flex items-center gap-2 text-left">
+              <div className="mb-4 p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 text-xs font-mono flex items-center gap-2 text-left">
                 <CheckCircle2 size={16} className="shrink-0 text-emerald-400" />
                 <span>{authSuccess}</span>
               </div>
@@ -342,7 +342,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   placeholder={
                     portalTab === 'admin' ? 'e.g. Admin User ID' : 'Enter User ID or Mobile Phone'
                   }
-                  className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-3 text-white outline-none font-sans"
+                  className="w-full glass-input rounded-xl px-4 py-3 font-sans"
                 />
               </div>
 
@@ -358,7 +358,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         setAuthError('');
                         setMode('reset_request');
                       }}
-                      className="text-[11px] text-neutral-400 hover:text-[#00cbfe] underline"
+                      className="text-[11px] text-slate-400 hover:text-[#00cbfe] underline"
                     >
                       Reset Password via SMS
                     </button>
@@ -370,14 +370,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   value={passwordInput}
                   onChange={(e) => setPasswordInput(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-3 text-white outline-none font-sans"
+                  className="w-full glass-input rounded-xl px-4 py-3 font-sans"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3.5 bg-[#00cbfe] hover:bg-sky-400 text-black font-['Sora'] font-bold uppercase tracking-widest text-xs rounded-xl transition-all shadow-[0_0_20px_rgba(0,203,254,0.3)] mt-2"
+                className="w-full py-3.5 bg-[#00cbfe] hover:bg-sky-300 text-black font-['Sora'] font-bold uppercase tracking-widest text-xs rounded-xl transition-all shadow-[0_0_20px_rgba(0,203,254,0.3)] mt-2"
               >
                 {loading ? 'AUTHENTICATING...' : 'LOG IN TO PORTAL'}
               </button>
@@ -390,7 +390,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <div className="animate-fade-in text-left">
             <button
               onClick={() => setMode('login')}
-              className="text-xs font-mono text-neutral-400 hover:text-white flex items-center gap-1 mb-4"
+              className="text-xs font-mono text-slate-400 hover:text-white flex items-center gap-1 mb-4"
             >
               <ArrowLeft size={14} /> Back to Login
             </button>
@@ -398,12 +398,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <h3 className="text-xl font-bold text-white font-heading mb-1 flex items-center gap-2">
               <ShieldCheck size={20} className="text-[#00cbfe]" /> Reset Password
             </h3>
-            <p className="text-xs text-neutral-400 font-sans mb-6 leading-relaxed">
+            <p className="text-xs text-slate-400 font-sans mb-6 leading-relaxed">
               Enter your Team ID, registered email, or phone number to receive a 6-digit verification code.
             </p>
 
             {authError && (
-              <div className="mb-4 p-3 rounded-xl bg-red-950/80 border border-red-500/50 text-red-200 text-xs font-mono flex items-center gap-2">
+              <div className="mb-4 p-3 rounded-xl bg-red-500/15 border border-red-400/40 text-red-200 text-xs font-mono flex items-center gap-2">
                 <AlertCircle size={16} className="shrink-0 text-red-400" />
                 <span>{authError}</span>
               </div>
@@ -420,14 +420,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   value={resetIdentifier}
                   onChange={(e) => setResetIdentifier(e.target.value)}
                   placeholder="Enter User ID, Email, or Mobile Phone"
-                  className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-3 text-white outline-none font-sans"
+                  className="w-full glass-input rounded-xl px-4 py-3 font-sans"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3.5 bg-[#00cbfe] hover:bg-sky-400 text-black font-['Sora'] font-bold uppercase tracking-widest text-xs rounded-xl transition-all shadow-[0_0_20px_rgba(0,203,254,0.3)] flex items-center justify-center gap-2 disabled:opacity-50"
+                className="w-full py-3.5 bg-[#00cbfe] hover:bg-sky-300 text-black font-['Sora'] font-bold uppercase tracking-widest text-xs rounded-xl transition-all shadow-[0_0_20px_rgba(0,203,254,0.3)] flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 {loading ? (
                   <span>Dispatching OTP...</span>
@@ -446,7 +446,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <div className="animate-fade-in text-left">
             <button
               onClick={() => setMode('reset_request')}
-              className="text-xs font-mono text-neutral-400 hover:text-white flex items-center gap-1 mb-4"
+              className="text-xs font-mono text-slate-400 hover:text-white flex items-center gap-1 mb-4"
             >
               <ArrowLeft size={14} /> Change Details
             </button>
@@ -455,7 +455,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <Key size={20} className="text-[#00cbfe]" /> Verify Identity OTP
             </h3>
             
-            <div className="bg-[#0A0A0A] border border-[#00cbfe]/30 rounded-2xl p-4 my-4 text-xs font-mono text-left">
+            <div className="glass-subtle border-[#00cbfe]/30 rounded-2xl p-4 my-4 text-xs font-mono text-left">
               <div className="flex items-start gap-3">
                 <div className="p-2 bg-[#00cbfe]/10 text-[#00cbfe] rounded-xl shrink-0 mt-0.5 border border-[#00cbfe]/20">
                   <Smartphone size={20} />
@@ -464,7 +464,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <span className="text-[10px] font-bold uppercase tracking-wider text-[#00cbfe] block mb-1">
                     AUTOMATED OTP DISPATCHED
                   </span>
-                  <p className="text-neutral-300 text-[11px] leading-relaxed">
+                  <p className="text-slate-300 text-[11px] leading-relaxed">
                     An automated 6-digit verification security code has been dispatched to{' '}
                     <strong className="text-white">
                       {matchedMember?.email ? matchedMember.email.replace(/(.{2})(.*)(?=@)/, '$1***') : 'registered email'}
@@ -479,7 +479,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
 
             {authError && (
-              <div className="mb-4 p-3 rounded-xl bg-red-950/80 border border-red-500/50 text-red-200 text-xs font-mono flex items-center gap-2">
+              <div className="mb-4 p-3 rounded-xl bg-red-500/15 border border-red-400/40 text-red-200 text-xs font-mono flex items-center gap-2">
                 <AlertCircle size={16} className="shrink-0 text-red-400" />
                 <span>{authError}</span>
               </div>
@@ -497,14 +497,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   value={otpInput}
                   onChange={(e) => setOtpInput(e.target.value)}
                   placeholder="• • • • • •"
-                  className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-3 text-white text-center text-2xl tracking-[0.5em] font-bold outline-none"
+                  className="w-full glass-input rounded-xl px-4 py-3 text-center text-2xl tracking-[0.5em] font-bold"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3.5 bg-[#00cbfe] hover:bg-sky-400 text-black font-['Sora'] font-bold uppercase tracking-widest text-xs rounded-xl transition-all shadow-lg flex items-center justify-center gap-2 disabled:opacity-50"
+                className="w-full py-3.5 bg-[#00cbfe] hover:bg-sky-300 text-black font-['Sora'] font-bold uppercase tracking-widest text-xs rounded-xl transition-all shadow-lg flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 {loading ? 'Verifying...' : 'Verify Code & Create Password'}
               </button>
@@ -513,7 +513,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <button
                   type="button"
                   onClick={handleRequestSmsOtp}
-                  className="text-xs text-neutral-400 hover:text-[#00cbfe] underline transition-colors"
+                  className="text-xs text-slate-400 hover:text-[#00cbfe] underline transition-colors"
                 >
                   Didn't receive the code? Resend Automated OTP
                 </button>
@@ -528,12 +528,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <h3 className="text-xl font-bold text-white font-['Sora'] mb-1 flex items-center gap-2">
               <Lock size={20} className="text-[#00cbfe]" /> Create New Password
             </h3>
-            <p className="text-xs text-neutral-400 font-mono mb-6">
+            <p className="text-xs text-slate-400 font-mono mb-6">
               Setting new password for Team Member ID: <strong className="text-[#00cbfe]">{matchedMember?.id}</strong>
             </p>
 
             {authError && (
-              <div className="mb-4 p-3 rounded-xl bg-red-950/80 border border-red-500/50 text-red-200 text-xs font-mono flex items-center gap-2">
+              <div className="mb-4 p-3 rounded-xl bg-red-500/15 border border-red-400/40 text-red-200 text-xs font-mono flex items-center gap-2">
                 <AlertCircle size={16} className="shrink-0 text-red-400" />
                 <span>{authError}</span>
               </div>
@@ -550,7 +550,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Min 6 characters"
-                  className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-3 text-white outline-none font-sans"
+                  className="w-full glass-input rounded-xl px-4 py-3 font-sans"
                 />
               </div>
 
@@ -564,14 +564,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Re-enter password"
-                  className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#00cbfe] rounded-xl px-4 py-3 text-white outline-none font-sans"
+                  className="w-full glass-input rounded-xl px-4 py-3 font-sans"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3.5 bg-[#00cbfe] hover:bg-sky-400 text-black font-heading font-bold tracking-wide text-xs rounded-xl transition-all shadow-lg"
+                className="w-full py-3.5 bg-[#00cbfe] hover:bg-sky-300 text-black font-heading font-bold tracking-wide text-xs rounded-xl transition-all shadow-lg"
               >
                 {loading ? 'Saving...' : 'Save New Password'}
               </button>

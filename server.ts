@@ -1,6 +1,8 @@
+import 'dotenv/config';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'path';
+import nodemailer from 'nodemailer';
 import { createServer as createViteServer } from 'vite';
 import { initialBookings, initialFormConfig, initialPackages, initialReels, initialSlots, initialSocials, initialTeamMembers } from './src/data/initialData';
 import { Booking, FormConfig, Package, Reel, SlotAssignment } from './src/types';
@@ -76,7 +78,7 @@ async function startServer() {
       .join('\n');
 
     return [
-      `🎬 *NEW BOOKING RECEIVED — ICLICKS STUDIO*`,
+      `🎬 *NEW BOOKING RECEIVED — iCLICKS*`,
       `━━━━━━━━━━━━━━━━━━━━`,
       `*Booking ID:* ${sanitizeText(booking.id, 30)}`,
       `*Client:* ${sanitizeText(booking.fullName, 100)}`,
@@ -94,6 +96,294 @@ async function startServer() {
       .filter(Boolean)
       .join('\n');
   };
+
+  // BOOKING EMAIL DISPATCH HELPERS (Resend API / Nodemailer Gmail / Generic SMTP)
+  const DEFAULT_ADMIN_EMAIL = 'naniruddhmungamuri@gmail.com';
+
+  const escapeHtml = (raw: unknown): string => {
+    return String(raw ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  };
+
+  const resolveAdminEmail = (rawEmail?: string): string => {
+    const candidate = sanitizeText(rawEmail, 120);
+    if (
+      candidate &&
+      candidate.includes('@') &&
+      !candidate.toLowerCase().endsWith('@iclicks.studio')
+    ) {
+      return candidate;
+    }
+    const envEmail = sanitizeText(process.env.ADMIN_EMAIL || process.env.GMAIL_USER || '', 120);
+    if (envEmail && envEmail.includes('@')) {
+      return envEmail;
+    }
+    return DEFAULT_ADMIN_EMAIL;
+  };
+
+  const getConfiguredEmailProvider = (): string | null => {
+    if (process.env.RESEND_API_KEY) return 'Resend Email API';
+    if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) return 'Gmail SMTP';
+    if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) return 'Custom SMTP Server';
+    return null;
+  };
+
+  const buildBookingEmailTemplates = (booking: Booking, adminEmail: string) => {
+    const customRows = Object.entries(booking.customFieldsData || {})
+      .filter(([, v]) => Boolean(v))
+      .map(
+        ([k, v]) =>
+          `<tr><td style="padding:8px 12px;color:#94a3b8;border-bottom:1px solid #1e293b;">${escapeHtml(k)}</td><td style="padding:8px 12px;color:#f8fafc;border-bottom:1px solid #1e293b;">${escapeHtml(v)}</td></tr>`
+      )
+      .join('');
+
+    const adminSubject = `[New Booking #${booking.id}] ${booking.fullName} — ${booking.eventType} (${booking.city})`;
+    const clientSubject = `Booking Confirmation [${booking.id}] — iCLICKS`;
+
+    const adminHtml = `
+      <div style="font-family:Arial,sans-serif;background:#070b13;color:#f8fafc;padding:28px;border-radius:14px;max-width:620px;margin:0 auto;border:1px solid #1e293b;">
+        <div style="border-bottom:1px solid #1e293b;padding-bottom:16px;margin-bottom:20px;">
+          <p style="margin:0;color:#00cbfe;font-size:12px;letter-spacing:2px;text-transform:uppercase;font-weight:bold;">iCLICKS • New Booking Alert</p>
+          <h2 style="margin:6px 0 0;color:#ffffff;font-size:22px;">Booking Reference #${escapeHtml(booking.id)}</h2>
+        </div>
+        <table style="width:100%;border-collapse:collapse;font-size:14px;">
+          <tr><td style="padding:8px 12px;color:#94a3b8;border-bottom:1px solid #1e293b;">Client Name</td><td style="padding:8px 12px;color:#ffffff;font-weight:bold;border-bottom:1px solid #1e293b;">${escapeHtml(booking.fullName)}</td></tr>
+          <tr><td style="padding:8px 12px;color:#94a3b8;border-bottom:1px solid #1e293b;">Phone</td><td style="padding:8px 12px;color:#00cbfe;font-weight:bold;border-bottom:1px solid #1e293b;">${escapeHtml(booking.contactNumber)}</td></tr>
+          <tr><td style="padding:8px 12px;color:#94a3b8;border-bottom:1px solid #1e293b;">Client Email</td><td style="padding:8px 12px;color:#ffffff;border-bottom:1px solid #1e293b;">${escapeHtml(booking.email)}</td></tr>
+          <tr><td style="padding:8px 12px;color:#94a3b8;border-bottom:1px solid #1e293b;">Shoot Type</td><td style="padding:8px 12px;color:#ffffff;border-bottom:1px solid #1e293b;">${escapeHtml(booking.eventType)}</td></tr>
+          <tr><td style="padding:8px 12px;color:#94a3b8;border-bottom:1px solid #1e293b;">City &amp; Date</td><td style="padding:8px 12px;color:#ffffff;border-bottom:1px solid #1e293b;">${escapeHtml(booking.city)} · ${escapeHtml(booking.eventDate)}</td></tr>
+          <tr><td style="padding:8px 12px;color:#94a3b8;border-bottom:1px solid #1e293b;">Venue / Location</td><td style="padding:8px 12px;color:#ffffff;border-bottom:1px solid #1e293b;">${escapeHtml(booking.location || 'N/A')}</td></tr>
+          <tr><td style="padding:8px 12px;color:#94a3b8;border-bottom:1px solid #1e293b;">Preferred Call Time</td><td style="padding:8px 12px;color:#ffffff;border-bottom:1px solid #1e293b;">${escapeHtml(booking.preferredCallTime)}</td></tr>
+          ${customRows}
+        </table>
+      </div>
+    `;
+
+    const clientHtml = `
+      <div style="font-family:Arial,sans-serif;background:#070b13;color:#f8fafc;padding:28px;border-radius:14px;max-width:620px;margin:0 auto;border:1px solid #1e293b;">
+        <p style="margin:0;color:#00cbfe;font-size:12px;letter-spacing:2px;text-transform:uppercase;font-weight:bold;">iCLICKS</p>
+        <h2 style="margin:8px 0 12px;color:#ffffff;font-size:22px;">We’ve Received Your Inquiry</h2>
+        <p style="color:#cbd5e1;font-size:14px;line-height:1.6;">
+          Hi ${escapeHtml(booking.fullName)}, thank you for reaching out to iCLICKS. Your booking inquiry (Reference <strong>#${escapeHtml(booking.id)}</strong>) for <strong>${escapeHtml(booking.eventType)}</strong> in <strong>${escapeHtml(booking.city)}</strong> on <strong>${escapeHtml(booking.eventDate)}</strong> has been logged.
+        </p>
+        <p style="color:#cbd5e1;font-size:14px;line-height:1.6;">
+          Our coordinator will call you during your selected window (<strong>${escapeHtml(booking.preferredCallTime)}</strong>). Need quick assistance? Reply directly to <a href="mailto:${escapeHtml(adminEmail)}" style="color:#00cbfe;">${escapeHtml(adminEmail)}</a>.
+        </p>
+      </div>
+    `;
+
+    const adminText = [
+      `NEW BOOKING RECEIVED — iCLICKS`,
+      `Booking ID: ${booking.id}`,
+      `Client: ${booking.fullName}`,
+      `Phone: ${booking.contactNumber}`,
+      `Email: ${booking.email}`,
+      `Event: ${booking.eventType}`,
+      `City: ${booking.city}`,
+      `Event Date: ${booking.eventDate}`,
+      `Venue: ${booking.location || 'N/A'}`,
+      `Call Window: ${booking.preferredCallTime}`,
+    ].join('\n');
+
+    const clientText = `Hi ${booking.fullName}, thank you for contacting iCLICKS! Your booking reference #${booking.id} (${booking.eventType} in ${booking.city} on ${booking.eventDate}) has been received. Our coordinator will reach out during ${booking.preferredCallTime}.`;
+
+    return { adminSubject, clientSubject, adminHtml, clientHtml, adminText, clientText };
+  };
+
+  async function dispatchBookingEmails(booking: Booking, adminEmailRaw?: string) {
+    const adminEmail = resolveAdminEmail(adminEmailRaw);
+    const timestamp = new Date().toISOString();
+    const { adminSubject, clientSubject, adminHtml, clientHtml, adminText, clientText } =
+      buildBookingEmailTemplates(booking, adminEmail);
+    const mailtoUrl = `mailto:${encodeURIComponent(adminEmail)}?subject=${encodeURIComponent(adminSubject)}&body=${encodeURIComponent(adminText)}`;
+
+    // 1. Resend REST API
+    if (process.env.RESEND_API_KEY) {
+      const fromAddress = process.env.RESEND_FROM_EMAIL || 'iCLICKS <onboarding@resend.dev>';
+      let adminSent = false;
+      let clientSent = false;
+
+      try {
+        const resAdmin = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: fromAddress,
+            to: [adminEmail],
+            reply_to: booking.email,
+            subject: adminSubject,
+            html: adminHtml,
+            text: adminText,
+          }),
+        });
+        adminSent = resAdmin.ok;
+      } catch (err) {
+        console.error('[Resend API] Admin email failed:', err);
+      }
+
+      try {
+        const resClient = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: fromAddress,
+            to: [booking.email],
+            reply_to: adminEmail,
+            subject: clientSubject,
+            html: clientHtml,
+            text: clientText,
+          }),
+        });
+        clientSent = resClient.ok;
+      } catch (err) {
+        console.error('[Resend API] Client email failed:', err);
+      }
+
+      if (adminSent || clientSent) {
+        return {
+          success: true,
+          delivered: true,
+          mode: 'SENT' as const,
+          provider: 'Resend Email API',
+          timestamp,
+          mailtoUrl,
+          functionName: 'sendBookingConfirmationEmails',
+          clientEmailStatus: {
+            to: booking.email,
+            subject: clientSubject,
+            status: clientSent ? ('SENT' as const) : ('FAILED' as const),
+          },
+          adminEmailStatus: {
+            to: adminEmail,
+            subject: adminSubject,
+            status: adminSent ? ('SENT' as const) : ('FAILED' as const),
+          },
+        };
+      }
+    }
+
+    // 2. Nodemailer (Gmail App Password or Generic SMTP)
+    const hasGmail = Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
+    const hasSmtp = Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+
+    if (hasGmail || hasSmtp) {
+      try {
+        const transporter = hasGmail
+          ? nodemailer.createTransport({
+              service: 'gmail',
+              auth: {
+                user: process.env.GMAIL_USER,
+                pass: process.env.GMAIL_APP_PASSWORD,
+              },
+            })
+          : nodemailer.createTransport({
+              host: process.env.SMTP_HOST,
+              port: Number(process.env.SMTP_PORT || 587),
+              secure: process.env.SMTP_SECURE === 'true' || Number(process.env.SMTP_PORT) === 465,
+              auth: {
+                user: process.env.SMTP_USER,
+                pass: process.env.SMTP_PASS,
+              },
+            });
+
+        const fromAddr =
+          process.env.SMTP_FROM ||
+          process.env.GMAIL_USER ||
+          process.env.SMTP_USER ||
+          adminEmail;
+
+        let adminSent = false;
+        let clientSent = false;
+
+        try {
+          await transporter.sendMail({
+            from: `iCLICKS Bookings <${fromAddr}>`,
+            to: adminEmail,
+            replyTo: booking.email,
+            subject: adminSubject,
+            text: adminText,
+            html: adminHtml,
+          });
+          adminSent = true;
+          console.log(`[Booking Email] Delivered admin alert for #${booking.id} to ${adminEmail}`);
+        } catch (err) {
+          console.error('[SMTP] Admin email failed:', err);
+        }
+
+        try {
+          await transporter.sendMail({
+            from: `iCLICKS <${fromAddr}>`,
+            to: booking.email,
+            replyTo: adminEmail,
+            subject: clientSubject,
+            text: clientText,
+            html: clientHtml,
+          });
+          clientSent = true;
+          console.log(`[Booking Email] Delivered client confirmation for #${booking.id} to ${booking.email}`);
+        } catch (err) {
+          console.error('[SMTP] Client confirmation failed:', err);
+        }
+
+        if (adminSent || clientSent) {
+          return {
+            success: true,
+            delivered: true,
+            mode: 'SENT' as const,
+            provider: hasGmail ? 'Gmail SMTP' : 'Custom SMTP Server',
+            timestamp,
+            mailtoUrl,
+            functionName: 'sendBookingConfirmationEmails',
+            clientEmailStatus: {
+              to: booking.email,
+              subject: clientSubject,
+              status: clientSent ? ('SENT' as const) : ('FAILED' as const),
+            },
+            adminEmailStatus: {
+              to: adminEmail,
+              subject: adminSubject,
+              status: adminSent ? ('SENT' as const) : ('FAILED' as const),
+            },
+          };
+        }
+      } catch (err) {
+        console.error('[Booking Email] Transport initialization error:', err);
+      }
+    }
+
+    // 3. No server mail transport configured yet — return honest fallback status
+    console.warn(`[Booking Email] No server mail credentials configured (GMAIL_APP_PASSWORD / SMTP / RESEND_API_KEY). Target admin: ${adminEmail}`);
+    return {
+      success: true,
+      delivered: false,
+      mode: 'LINK_READY' as const,
+      provider: 'Unconfigured (Client Fallback)',
+      timestamp,
+      mailtoUrl,
+      message: 'Server email transport is not configured. Set GMAIL_USER + GMAIL_APP_PASSWORD, SMTP settings, or RESEND_API_KEY.',
+      functionName: 'sendBookingConfirmationEmails',
+      clientEmailStatus: {
+        to: booking.email,
+        subject: clientSubject,
+        status: 'LINK_READY' as const,
+      },
+      adminEmailStatus: {
+        to: adminEmail,
+        subject: adminSubject,
+        status: 'LINK_READY' as const,
+      },
+    };
+  }
 
   async function sendAdminWhatsAppAlert(booking: Booking, adminWhatsAppRaw?: string) {
     const adminNumber = normalizeWhatsAppNumber(process.env.ADMIN_WHATSAPP_NUMBER || adminWhatsAppRaw);
@@ -279,7 +569,7 @@ async function startServer() {
 
   // Health check
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', studio: 'ICLICKS', timestamp: new Date().toISOString() });
+    res.json({ status: 'ok', brand: 'ICLICKS', timestamp: new Date().toISOString() });
   });
 
   // Get Form Layout Config (Public Booking Form reads this)
@@ -287,7 +577,7 @@ async function startServer() {
     res.json(currentFormConfig);
   });
 
-  // Admin Update Form Layout Config (Form Studio)
+  // Admin Update Form Layout Config (Form Builder)
   app.post('/api/admin/form-config', (req, res) => {
     const updatedConfig = req.body;
     if (!updatedConfig || !Array.isArray(updatedConfig.fields)) {
@@ -295,13 +585,13 @@ async function startServer() {
       return;
     }
     currentFormConfig = updatedConfig;
-    console.log('[Form Studio] Published new dynamic booking form layout:', currentFormConfig.themeStyle);
+    console.log('[Form Builder] Published new dynamic booking form layout:', currentFormConfig.themeStyle);
     res.json({ success: true, config: currentFormConfig });
   });
 
-  // Submit New Customer Booking (Indian Style Form)
+  // Submit New Customer Booking
   app.post('/api/bookings', async (req, res) => {
-    const { id, fullName, contactNumber, email, eventType, city, eventDate, location, preferredCallTime, customFieldsData, adminWhatsApp } = req.body;
+    const { id, fullName, contactNumber, email, eventType, city, eventDate, location, preferredCallTime, customFieldsData, adminWhatsApp, adminEmail } = req.body;
 
     if (!fullName || !contactNumber || !email || !eventType || !city || !eventDate) {
       res.status(400).json({ error: 'Missing required booking fields' });
@@ -314,8 +604,8 @@ async function startServer() {
       fullName: sanitizeText(fullName, 120),
       contactNumber: sanitizeText(contactNumber, 40),
       email: sanitizeText(email, 120),
-      eventType: sanitizeText(eventType, 80) as Booking['eventType'],
-      city: sanitizeText(city, 60) as Booking['city'],
+      eventType: sanitizeText(eventType, 500) as Booking['eventType'],
+      city: sanitizeText(city, 80) as Booking['city'],
       eventDate: sanitizeText(eventDate, 30),
       location: sanitizeText(location, 300),
       preferredCallTime: (sanitizeText(preferredCallTime, 60) || 'Morning (10 AM - 12 PM)') as Booking['preferredCallTime'],
@@ -324,7 +614,10 @@ async function startServer() {
       createdAt: new Date().toISOString(),
     };
 
-    const whatsappAlert = await sendAdminWhatsAppAlert(newBooking, typeof adminWhatsApp === 'string' ? adminWhatsApp : undefined);
+    const [whatsappAlert, emailResult] = await Promise.all([
+      sendAdminWhatsAppAlert(newBooking, typeof adminWhatsApp === 'string' ? adminWhatsApp : undefined),
+      dispatchBookingEmails(newBooking, typeof adminEmail === 'string' ? adminEmail : undefined),
+    ]);
     newBooking.whatsappAlertStatus = whatsappAlert.mode;
     newBooking.whatsappAlertUrl = whatsappAlert.whatsappUrl;
     newBooking.whatsappAlertSentAt = whatsappAlert.timestamp;
@@ -342,12 +635,25 @@ async function startServer() {
       success: true,
       booking: newBooking,
       whatsappAlert,
+      emailResult,
       cloudFunction: {
-        status: 'EXECUTED',
+        status: emailResult.delivered ? 'EXECUTED' : 'FALLBACK_REQUIRED',
         functionName: 'sendBookingConfirmationEmails',
         clientEmail: newBooking.email,
-        adminEmail: 'contact@iclicks.studio',
+        adminEmail: emailResult.adminEmailStatus.to,
       },
+    });
+  });
+
+  // Check Server-Side Email Integration Status
+  app.get('/api/email/status', (_req, res) => {
+    const provider = getConfiguredEmailProvider();
+    const adminEmail = resolveAdminEmail();
+    res.json({
+      automatedEnabled: Boolean(provider),
+      provider: provider || 'Client Fallback (FormSubmit / Email App)',
+      adminEmail,
+      recipientEmail: adminEmail,
     });
   });
 
@@ -374,8 +680,8 @@ async function startServer() {
       fullName: sanitizeText(booking.fullName, 120),
       contactNumber: sanitizeText(booking.contactNumber, 40),
       email: sanitizeText(booking.email, 120),
-      eventType: (sanitizeText(booking.eventType, 80) || 'Cinematic Wedding') as Booking['eventType'],
-      city: (sanitizeText(booking.city, 60) || 'Mumbai') as Booking['city'],
+      eventType: (sanitizeText(booking.eventType, 500) || 'Custom Shoot') as Booking['eventType'],
+      city: (sanitizeText(booking.city, 80) || '') as Booking['city'],
       eventDate: sanitizeText(booking.eventDate, 30),
       location: sanitizeText(booking.location, 300),
       preferredCallTime: (sanitizeText(booking.preferredCallTime, 60) || 'Morning (10 AM - 12 PM)') as Booking['preferredCallTime'],
@@ -388,33 +694,34 @@ async function startServer() {
     res.json(result);
   });
 
-  // Firebase Cloud Function Endpoint: Dispatch Automated Confirmation Emails
-  app.post('/api/functions/booking-email', (req, res) => {
-    const { booking } = req.body;
+  // Booking Email Dispatch Endpoint
+  app.post('/api/functions/booking-email', async (req, res) => {
+    const { booking, adminEmail } = req.body || {};
     if (!booking || !booking.email) {
       res.status(400).json({ error: 'Valid booking object with email is required' });
       return;
     }
 
-    console.log(`[Firebase Cloud Functions: sendBookingConfirmationEmails] Executed successfully.`);
-    console.log(` -> Sent confirmation email to Client: ${booking.email}`);
-    console.log(` -> Sent alert email to Admin: contact@iclicks.studio`);
+    const safeBooking: Booking = {
+      id: sanitizeText(booking.id, 40) || `BK-${Math.floor(1000 + Math.random() * 9000)}`,
+      fullName: sanitizeText(booking.fullName, 120) || 'Client',
+      contactNumber: sanitizeText(booking.contactNumber, 40),
+      email: sanitizeText(booking.email, 120),
+      eventType: (sanitizeText(booking.eventType, 500) || 'Custom Shoot') as Booking['eventType'],
+      city: (sanitizeText(booking.city, 80) || '') as Booking['city'],
+      eventDate: sanitizeText(booking.eventDate, 30),
+      location: sanitizeText(booking.location, 300),
+      preferredCallTime: (sanitizeText(booking.preferredCallTime, 60) || 'Morning (10 AM - 12 PM)') as Booking['preferredCallTime'],
+      customFieldsData: booking.customFieldsData && typeof booking.customFieldsData === 'object' ? booking.customFieldsData : {},
+      status: (sanitizeText(booking.status, 30) as Booking['status']) || 'Pending',
+      createdAt: sanitizeText(booking.createdAt, 40) || new Date().toISOString(),
+    };
 
-    res.json({
-      success: true,
-      timestamp: new Date().toISOString(),
-      functionName: 'sendBookingConfirmationEmails',
-      clientEmailStatus: {
-        to: booking.email,
-        subject: `Booking Confirmation [${booking.id}] - ICLICKS Studio`,
-        status: 'SENT',
-      },
-      adminEmailStatus: {
-        to: 'contact@iclicks.studio',
-        subject: `[NEW BOOKING ALERT] ${booking.fullName} - ${booking.eventType}`,
-        status: 'SENT',
-      },
-    });
+    const result = await dispatchBookingEmails(
+      safeBooking,
+      typeof adminEmail === 'string' ? adminEmail : undefined
+    );
+    res.json(result);
   });
 
   // Get All Bookings (Admin view)
@@ -458,9 +765,9 @@ async function startServer() {
       slotTime: booking.assignedSlotTime,
       venueAddress: booking.location,
       city: booking.city,
-      equipment: equipment || 'Sony FX6 Cinema Rig + G-Master Lenses',
+      equipment: equipment || 'iPhone 16 Pro Max 4K ProRes Rig',
       status: 'Assigned',
-      notes: notes || 'Assigned by Studio Admin',
+      notes: notes || 'Assigned by Admin',
     };
 
     if (existingSlotIndex !== -1) {
@@ -564,7 +871,7 @@ async function startServer() {
   app.post('/api/auth/admin', (req, res) => {
     const { accessKey } = req.body;
     if (accessKey === 'admin123' || accessKey === 'admin') {
-      res.json({ success: true, role: 'ADMIN', name: 'Studio Creative Director' });
+      res.json({ success: true, role: 'ADMIN', name: 'Creative Director' });
     } else {
       res.status(401).json({ error: 'Incorrect Admin Credentials' });
     }
@@ -633,6 +940,119 @@ async function startServer() {
       }
     }
   );
+
+  // GOOGLE DRIVE PUBLIC VIDEO STREAM PROXY (Supports HTTP Range + large-file confirm tokens)
+  app.get('/api/drive/video/:fileId', async (req, res) => {
+    const { fileId } = req.params;
+    if (!fileId || !/^[a-zA-Z0-9_-]{10,120}$/.test(fileId)) {
+      res.status(400).json({ error: 'Invalid Google Drive file ID' });
+      return;
+    }
+
+    try {
+      const upstreamHeaders: Record<string, string> = {
+        'User-Agent': 'Mozilla/5.0 (compatible; iCLICKS-MediaProxy/1.0)',
+      };
+      if (typeof req.headers.range === 'string' && /^bytes=\d*-\d*$/i.test(req.headers.range.trim())) {
+        upstreamHeaders.Range = req.headers.range.trim();
+      }
+
+      const fetchDriveStream = async (url: string) =>
+        fetch(url, { headers: upstreamHeaders, redirect: 'follow' });
+
+      let upstream = await fetchDriveStream(
+        `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t`
+      );
+      let contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+
+      // If Google Drive returned the large-file virus scan confirmation HTML page, extract uuid/confirm token and retry
+      if (upstream.ok && contentType.includes('text/html')) {
+        const html = (await upstream.text()).slice(0, 65536);
+        const uuidMatch = html.match(/name=["']uuid["'][^>]*value=["']([^"']+)["']/i);
+        const confirmMatch = html.match(/name=["']confirm["'][^>]*value=["']([^"']+)["']/i);
+        if (uuidMatch?.[1]) {
+          const confirmVal = confirmMatch?.[1] || 't';
+          upstream = await fetchDriveStream(
+            `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=${encodeURIComponent(confirmVal)}&uuid=${encodeURIComponent(uuidMatch[1])}`
+          );
+          contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+        }
+      }
+
+      // Secondary fallback via drive.google.com/uc
+      if (!upstream.ok || contentType.includes('text/html') || !upstream.body) {
+        upstream = await fetchDriveStream(
+          `https://drive.google.com/uc?export=download&confirm=t&id=${encodeURIComponent(fileId)}`
+        );
+        contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+      }
+
+      if (!upstream.ok || contentType.includes('text/html') || !upstream.body) {
+        res.status(422).json({ error: 'Video stream unavailable directly; use Google Drive embed preview.' });
+        return;
+      }
+
+      res.status(upstream.status);
+      const resolvedType =
+        contentType && contentType !== 'application/octet-stream' ? contentType : 'video/mp4';
+      res.setHeader('Content-Type', resolvedType);
+      res.setHeader('Accept-Ranges', upstream.headers.get('accept-ranges') || 'bytes');
+      const contentLength = upstream.headers.get('content-length');
+      if (contentLength) res.setHeader('Content-Length', contentLength);
+      const contentRange = upstream.headers.get('content-range');
+      if (contentRange) res.setHeader('Content-Range', contentRange);
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+
+      const { Readable } = await import('node:stream');
+      const nodeStream = Readable.fromWeb(upstream.body as unknown as import('node:stream/web').ReadableStream);
+      nodeStream.on('error', () => {
+        if (!res.headersSent) res.status(502).end();
+        else res.end();
+      });
+      res.on('close', () => {
+        nodeStream.destroy();
+      });
+      nodeStream.pipe(res);
+    } catch (err) {
+      console.error('[Drive Stream Proxy] Error streaming video:', err);
+      if (!res.headersSent) {
+        res.status(502).json({ error: 'Unable to stream Google Drive video' });
+      }
+    }
+  });
+
+  // GOOGLE DRIVE THUMBNAIL PROXY (Avoids cross-origin cookie/redirect blocks on Safari/iOS)
+  app.get('/api/drive/thumb/:fileId', async (req, res) => {
+    const { fileId } = req.params;
+    if (!fileId || !/^[a-zA-Z0-9_-]{10,120}$/.test(fileId)) {
+      res.status(400).json({ error: 'Invalid Google Drive file ID' });
+      return;
+    }
+
+    try {
+      let upstream = await fetch(
+        `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w800`,
+        { redirect: 'follow' }
+      );
+      if (!upstream.ok || !(upstream.headers.get('content-type') || '').startsWith('image/')) {
+        upstream = await fetch(`https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w800`, {
+          redirect: 'follow',
+        });
+      }
+      const ctype = upstream.headers.get('content-type') || '';
+      if (!upstream.ok || !ctype.startsWith('image/') || !upstream.body) {
+        res.status(404).end();
+        return;
+      }
+      res.status(200);
+      res.setHeader('Content-Type', ctype);
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      const arrayBuf = await upstream.arrayBuffer();
+      res.send(Buffer.from(arrayBuf));
+    } catch {
+      if (!res.headersSent) res.status(404).end();
+    }
+  });
 
   app.get('/api/reels', (_req, res) => {
     res.json(reelsList);
@@ -731,7 +1151,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[ICLICKS Studio Server] Running on http://localhost:${PORT}`);
+    console.log(`[iCLICKS Server] Running on http://localhost:${PORT}`);
   });
 }
 

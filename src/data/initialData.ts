@@ -8,8 +8,8 @@ export const initialFormConfig: FormConfig = {
     { id: 'f1', label: 'Full Name', key: 'fullName', type: 'text', required: true, enabled: true },
     { id: 'f2', label: 'Contact Number', key: 'contactNumber', type: 'text', required: true, enabled: true },
     { id: 'f3', label: 'Email Address', key: 'email', type: 'text', required: true, enabled: true },
-    { id: 'f4', label: 'Event Details', key: 'eventType', type: 'select', required: true, enabled: true },
-    { id: 'f5', label: 'City', key: 'city', type: 'select', required: true, enabled: true },
+    { id: 'f4', label: 'Description of Shoot', key: 'eventType', type: 'textarea', required: true, enabled: true },
+    { id: 'f5', label: 'City', key: 'city', type: 'text', required: true, enabled: true },
     { id: 'f6', label: 'Date of Venue', key: 'eventDate', type: 'date', required: true, enabled: true },
     { id: 'f7', label: 'Location (Full Address)', key: 'location', type: 'textarea', required: true, enabled: true },
     { id: 'f8', label: 'Preferred Time to Call', key: 'preferredCallTime', type: 'select', required: true, enabled: true },
@@ -21,26 +21,15 @@ export const initialFormConfig: FormConfig = {
 };
 
 export const initialSocials: SocialLinks = {
-  instagram: 'https://instagram.com/iclicks.studio',
-  youtube: 'https://youtube.com/@iclicksstudio',
-  facebook: 'https://facebook.com/iclicksstudio',
+  instagram: 'https://instagram.com/wetheiclicks',
+  facebook: 'https://facebook.com/wetheiclicks',
   whatsapp: '+919876543210',
-  whatsappContactName: 'Studio Director',
-  whatsappContactType: 'Studio Director',
-  whatsappGreeting: 'Hi iCLICKS Studio! I would like to check availability and packages for an upcoming shoot.',
+  whatsappContactName: 'Creative Director',
+  whatsappContactType: 'Creative Director',
+  whatsappGreeting: 'Hi iCLICKS! I would like to check availability and packages for an upcoming shoot.',
   phone: '+91 98765 43210',
-  email: 'contact@iclicks.studio',
-  address: 'iCLICKS Studios, Hill Road, Bandra West, Mumbai, MH 400050',
-  twitter: 'https://x.com/iclicksstudio',
-  linkedin: 'https://linkedin.com/company/iclicksstudio',
-  studioHubs: [
-    'Mumbai — Bandra West Studio',
-    'Delhi NCR — Cyber City Hub',
-    'Jaipur — C-Scheme Studio',
-    'Udaipur — Lake Palace Road',
-    'Hyderabad — Jubilee Hills Studio',
-    'Bengaluru — Indiranagar Loft',
-  ],
+  email: 'iclicks@wetheiclicks.com',
+  address: 'Vijayawada',
 };
 
 export const initialPackages: Package[] = [];
@@ -71,7 +60,7 @@ export const initialWhyChoosePillars: WhyChoosePillar[] = [
     title: 'Same-Day Mobile Reels',
     tagline: 'Shot on iPhone',
     description:
-      'Alongside our main cinema cameras, we shoot stabilized vertical stories on iPhone Pro rigs so you receive share-ready reels within hours of your event.',
+      'We shoot stabilized vertical stories and highlight films exclusively on iPhone Pro rigs so you receive crisp, color-graded reels within hours of your event.',
     image: '',
     badgeText: 'Fast Social Delivery',
     iconType: 'iphone',
@@ -81,9 +70,9 @@ export const initialWhyChoosePillars: WhyChoosePillar[] = [
     title: 'True-to-Life Color Grading',
     tagline: 'In-House Finishing',
     description:
-      'Every frame is graded by hand in our studio with close attention to natural skin tones, warm ambient light, and rich fabric detail that never feels over-processed.',
+      'Every frame is graded by hand in-house with close attention to natural skin tones, warm ambient light, and rich fabric detail that never feels over-processed.',
     image: '',
-    badgeText: 'DaVinci Studio Finish',
+    badgeText: 'DaVinci Color Finish',
     iconType: 'wand',
   },
   {

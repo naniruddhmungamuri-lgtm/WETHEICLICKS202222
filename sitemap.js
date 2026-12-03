@@ -8,14 +8,14 @@ export const DEFAULT_SITE_URL =
   ).replace(/\/+$/, '');
 
 /**
- * Canonical route manifest for iCLICKS Studios web application.
+ * Canonical route manifest for iCLICKS web application.
  * Maps both top-level SPA views/sections and crawlable clean URLs.
  */
 export const SITEMAP_ROUTES = [
   {
     path: '/',
     sectionId: 'hero-section',
-    title: 'Home — iCLICKS Studios',
+    title: 'Home — iCLICKS',
     description: 'Indian wedding cinema, candid photography, and same-day mobile reels.',
     changefreq: 'weekly',
     priority: '1.0',
@@ -23,7 +23,7 @@ export const SITEMAP_ROUTES = [
   {
     path: '/about',
     sectionId: 'why-us-section',
-    title: 'About & Craftsmanship — iCLICKS Studios',
+    title: 'About & Craftsmanship — iCLICKS',
     description: 'Our approach to 4K wedding films, color grading, and mobile storytelling.',
     changefreq: 'monthly',
     priority: '0.8',
@@ -32,14 +32,14 @@ export const SITEMAP_ROUTES = [
     path: '/crew',
     sectionId: 'team-section',
     title: 'Our Crew — Photographers & Filmmakers',
-    description: 'Meet the cinematographers, directors, and editors behind iCLICKS Studios.',
+    description: 'Meet the cinematographers, directors, and editors behind iCLICKS.',
     changefreq: 'weekly',
     priority: '0.8',
   },
   {
     path: '/films',
     sectionId: 'reels-section',
-    title: 'Films & Reels Showcase — iCLICKS Studios',
+    title: 'Films & Reels Showcase — iCLICKS',
     description: 'Watch recent wedding teasers, vertical reels, and curated audio highlights.',
     changefreq: 'weekly',
     priority: '0.9',
@@ -47,7 +47,7 @@ export const SITEMAP_ROUTES = [
   {
     path: '/packages',
     sectionId: 'packages-section',
-    title: 'Photography & Film Packages — iCLICKS Studios',
+    title: 'Photography & Film Packages — iCLICKS',
     description: 'Coverage collections for weddings, pre-weddings, and commercial shoots.',
     changefreq: 'weekly',
     priority: '0.9',
@@ -55,7 +55,7 @@ export const SITEMAP_ROUTES = [
   {
     path: '/reviews',
     sectionId: 'reviews-section',
-    title: 'Client Stories & Testimonials — iCLICKS Studios',
+    title: 'Client Stories & Testimonials — iCLICKS',
     description: 'Verified reviews from couples, families, and brands across India.',
     changefreq: 'weekly',
     priority: '0.85',
@@ -63,7 +63,7 @@ export const SITEMAP_ROUTES = [
   {
     path: '/book',
     sectionId: 'booking-section',
-    title: 'Book Your Date — iCLICKS Studios',
+    title: 'Book Your Date — iCLICKS',
     description: 'Check shoot availability and request a custom photography or film quote.',
     changefreq: 'monthly',
     priority: '0.95',
@@ -146,7 +146,7 @@ Sitemap: ${cleanBase}/sitemap.xml
  */
 export function generateSitemapScriptPayload(baseUrl = DEFAULT_SITE_URL, lastmod = new Date().toISOString().split('T')[0]) {
   const entries = generateSitemapEntries(baseUrl, lastmod);
-  return `// Auto-generated sitemap manifest for iCLICKS Studios
+  return `// Auto-generated sitemap manifest for iCLICKS
 export const sitemap = ${JSON.stringify(entries, null, 2)};
 export default sitemap;
 `;

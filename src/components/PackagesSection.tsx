@@ -19,7 +19,7 @@ export const PackagesSection: React.FC<PackagesSectionProps> = ({ packages, onSe
   };
 
   return (
-    <section id="packages-section" className="py-24 px-5 md:px-16 bg-[#050505] relative border-t border-neutral-900">
+    <section id="packages-section" className="py-24 px-5 md:px-16 bg-transparent relative border-t border-white/10">
       <div className="max-w-6xl mx-auto">
         {/* Header */}
         <div className="text-center mb-16">
@@ -36,15 +36,15 @@ export const PackagesSection: React.FC<PackagesSectionProps> = ({ packages, onSe
 
         {/* Packages Grid */}
         {activePackages.length === 0 ? (
-          <div className="bg-[#121212] border border-neutral-800 rounded-2xl p-12 text-center max-w-xl mx-auto">
+          <div className="glass-surface rounded-3xl p-12 text-center max-w-xl mx-auto">
             <Sparkles className="w-10 h-10 text-[#00cbfe] mx-auto mb-4" />
             <h3 className="text-xl font-bold font-heading text-white mb-2">Bespoke Coverage Quotes</h3>
-            <p className="text-sm text-neutral-400 font-sans leading-relaxed mb-6">
+            <p className="text-sm text-neutral-300 font-sans leading-relaxed mb-6">
               Every celebration has its own pace and scale. Share your dates and requirements below, and we will put together a tailored proposal for you.
             </p>
             <a
               href="#booking-section"
-              className="inline-flex items-center gap-2 px-6 py-3 bg-[#00cbfe] text-black font-heading font-bold text-xs tracking-wide rounded-full hover:bg-sky-400 transition-all shadow-[0_0_15px_rgba(0,203,254,0.3)]"
+              className="inline-flex items-center gap-2 px-6 py-3 bg-[#00cbfe] text-black font-heading font-bold text-xs tracking-wide rounded-full hover:bg-sky-300 transition-all shadow-[0_0_18px_rgba(0,203,254,0.35)]"
             >
               Request a Custom Quote <ArrowRight size={14} />
             </a>
@@ -57,10 +57,10 @@ export const PackagesSection: React.FC<PackagesSectionProps> = ({ packages, onSe
               return (
                 <div
                   key={pkg.id}
-                  className={`relative rounded-3xl bg-[#121212] p-8 flex flex-col justify-between transition-all duration-300 shadow-lg hover:shadow-2xl ${
+                  className={`relative rounded-3xl p-8 flex flex-col justify-between transition-all duration-300 hover:-translate-y-1 ${
                     isFeatured
-                      ? 'md:col-span-2 lg:col-span-2 border-2 border-[#00cbfe]/60 shadow-[0_0_30px_rgba(0,203,254,0.15)]'
-                      : 'border border-neutral-800 hover:border-neutral-700'
+                      ? 'md:col-span-2 lg:col-span-2 glass-accent'
+                      : 'glass-surface hover:border-white/25'
                   }`}
                 >
                   {pkg.popular && (
@@ -81,23 +81,23 @@ export const PackagesSection: React.FC<PackagesSectionProps> = ({ packages, onSe
                     {/* Package Title */}
                     <h3 className="text-2xl md:text-3xl font-extrabold text-white font-heading mb-2">{pkg.name}</h3>
 
-                    <p className="text-neutral-300 text-xs md:text-sm font-sans leading-relaxed mb-6">
+                    <p className="text-neutral-200/90 text-xs md:text-sm font-sans leading-relaxed mb-6">
                       {pkg.description}
                     </p>
 
                     {/* Price Display */}
-                    <div className="mb-8 pb-6 border-b border-neutral-800">
+                    <div className="mb-8 pb-6 border-b border-white/12">
                       <span className="text-3xl md:text-4xl font-extrabold text-white font-heading tabular-nums">
                         {formatPrice(pkg.basePrice)}
                       </span>
-                      <span className="text-xs font-sans text-neutral-400 block mt-1">Taxes and travel as applicable</span>
+                      <span className="text-xs font-sans text-neutral-300 block mt-1">Taxes and travel as applicable</span>
                     </div>
 
                     {/* Features List */}
                     <ul className={`space-y-3 mb-8 ${isFeatured ? 'grid grid-cols-1 sm:grid-cols-2 gap-3 space-y-0' : ''}`}>
                       {pkg.features.map((feat, fIdx) => (
-                        <li key={fIdx} className="flex items-start gap-3 text-xs text-neutral-300 font-sans leading-relaxed bg-neutral-900/60 p-2.5 rounded-xl border border-neutral-800">
-                          <div className="w-4 h-4 rounded-full bg-[#00cbfe]/10 text-[#00cbfe] flex items-center justify-center shrink-0 mt-0.5 border border-[#00cbfe]/30">
+                        <li key={fIdx} className="flex items-start gap-3 text-xs text-neutral-200 font-sans leading-relaxed glass-subtle p-2.5 rounded-xl">
+                          <div className="w-4 h-4 rounded-full bg-[#00cbfe]/15 text-[#00cbfe] flex items-center justify-center shrink-0 mt-0.5 border border-[#00cbfe]/35">
                             <Check size={10} />
                           </div>
                           <span className="font-medium">{feat}</span>
@@ -111,8 +111,8 @@ export const PackagesSection: React.FC<PackagesSectionProps> = ({ packages, onSe
                     onClick={() => onSelectPackage(pkg)}
                     className={`w-full py-3.5 rounded-full font-heading font-bold text-xs tracking-wide transition-all flex items-center justify-center gap-2 shadow-md ${
                       pkg.popular
-                        ? 'bg-[#00cbfe] hover:bg-sky-400 text-black shadow-[0_0_20px_rgba(0,203,254,0.3)]'
-                        : 'bg-neutral-900 hover:bg-neutral-800 text-white border border-neutral-800'
+                        ? 'bg-[#00cbfe] hover:bg-sky-300 text-black shadow-[0_0_24px_rgba(0,203,254,0.35)]'
+                        : 'glass-pill hover:bg-white/15 text-white'
                     }`}
                   >
                     <span>Choose {pkg.name}</span> <ArrowRight size={14} />

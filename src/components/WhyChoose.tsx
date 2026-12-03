@@ -35,7 +35,7 @@ export const WhyChoose: React.FC<WhyChooseProps> = ({
   };
 
   return (
-    <section id="why-us-section" className="py-24 px-5 md:px-16 relative bg-[#050505] border-t border-neutral-900">
+    <section id="why-us-section" className="py-24 px-5 md:px-16 relative bg-transparent border-t border-white/10">
       <div className="max-w-6xl mx-auto relative z-10">
         {/* Section Header */}
         <div className="text-center mb-16">
@@ -59,16 +59,16 @@ export const WhyChoose: React.FC<WhyChooseProps> = ({
             return (
               <div
                 key={pillar.id || idx}
-                className={`group bg-[#121212] border border-neutral-800 rounded-3xl p-7 md:p-9 transition-all duration-300 hover:border-[#00cbfe]/50 hover:shadow-[0_0_25px_rgba(0,203,254,0.15)] hover:-translate-y-1 flex flex-col justify-between ${
+                className={`group glass-surface rounded-3xl p-7 md:p-9 transition-all duration-300 hover:border-[#00cbfe]/55 hover:shadow-[0_20px_50px_rgba(0,203,254,0.16)] hover:-translate-y-1 flex flex-col justify-between ${
                   isFeatured ? 'md:col-span-2 lg:col-span-2' : ''
                 }`}
               >
                 <div>
                   <div className="flex items-start justify-between mb-5">
-                    <div className="w-13 h-13 rounded-2xl bg-neutral-900 border border-neutral-800 flex items-center justify-center text-[#00cbfe] group-hover:bg-[#00cbfe] group-hover:text-black transition-all">
+                    <div className="w-13 h-13 rounded-2xl glass-pill flex items-center justify-center text-[#00cbfe] group-hover:bg-[#00cbfe] group-hover:text-black transition-all">
                       <Icon className="w-6 h-6 stroke-[1.75]" />
                     </div>
-                    <span className="text-xs font-sans font-medium text-neutral-400">
+                    <span className="text-xs font-sans font-medium text-neutral-300">
                       {pillar.tagline || `0${idx + 1}`}
                     </span>
                   </div>
@@ -77,15 +77,15 @@ export const WhyChoose: React.FC<WhyChooseProps> = ({
                     {pillar.title}
                   </h3>
 
-                  <p className="text-neutral-300 text-sm md:text-base leading-relaxed font-sans mb-6">
+                  <p className="text-neutral-200/90 text-sm md:text-base leading-relaxed font-sans mb-6">
                     {pillar.description}
                   </p>
                 </div>
 
-                <div className="pt-4 border-t border-neutral-800/80 flex items-center gap-2 mt-2">
+                <div className="pt-4 border-t border-white/10 flex items-center gap-2 mt-2">
                   <CheckCircle2 className="w-4 h-4 text-[#00cbfe] shrink-0" />
-                  <span className="text-xs font-sans font-medium text-neutral-300">
-                    {pillar.badgeText || 'iCLICKS Studio Standard'}
+                  <span className="text-xs font-sans font-medium text-neutral-200">
+                    {pillar.badgeText || 'iCLICKS Standard'}
                   </span>
                 </div>
               </div>
@@ -93,8 +93,8 @@ export const WhyChoose: React.FC<WhyChooseProps> = ({
           })}
         </div>
 
-        {/* Studio Statement Box */}
-        <div className="mt-14 bg-[#121212] border border-neutral-800 rounded-3xl p-8 md:p-12 relative overflow-hidden text-center shadow-xl">
+        {/* Brand Statement Box */}
+        <div className="mt-14 glass-surface rounded-3xl p-8 md:p-12 relative overflow-hidden text-center">
           <p className="text-xs font-heading font-semibold uppercase tracking-[0.2em] text-[#00cbfe] mb-3">
             Mobile Film Workflow
           </p>
@@ -102,7 +102,7 @@ export const WhyChoose: React.FC<WhyChooseProps> = ({
           <h3 className="text-2xl md:text-4xl font-extrabold text-white font-heading mb-4 tracking-tight text-balance">
             Every moment deserves to be remembered clearly.
           </h3>
-          <p className="text-neutral-300 max-w-2xl mx-auto text-base mb-8 font-sans leading-relaxed">
+          <p className="text-neutral-200/90 max-w-2xl mx-auto text-base mb-8 font-sans leading-relaxed">
             Our photographers, filmmakers, and editors work together as one crew—capturing your day quietly and sharing highlight reels within 24 hours.
           </p>
 
@@ -110,7 +110,7 @@ export const WhyChoose: React.FC<WhyChooseProps> = ({
             {onOpenIPhoneModal && (
               <button
                 onClick={onOpenIPhoneModal}
-                className="px-8 py-4 bg-[#00cbfe] hover:bg-sky-400 text-black font-heading font-bold text-xs uppercase tracking-wider rounded-full transition-all shadow-[0_0_20px_rgba(0,203,254,0.3)] flex items-center gap-2"
+                className="px-8 py-4 bg-[#00cbfe] hover:bg-sky-300 text-black font-heading font-bold text-xs uppercase tracking-wider rounded-full transition-all shadow-[0_0_24px_rgba(0,203,254,0.35)] flex items-center gap-2"
               >
                 <span>See Our iPhone Workflow</span>
                 <ArrowUpRight size={16} />

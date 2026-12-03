@@ -35,7 +35,7 @@ import {
   setFirestoreDoc,
   deleteFirestoreDoc,
 } from './lib/firebase';
-import { triggerBookingConfirmationEmails, triggerAdminWhatsAppAlert, WhatsAppTriggerResult } from './lib/cloudFunctions';
+import { triggerBookingConfirmationEmails, triggerAdminWhatsAppAlert, WhatsAppTriggerResult, EmailTriggerResult, resolveOwnerEmail } from './lib/cloudFunctions';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<'client' | 'team' | 'admin'>('client');
@@ -64,7 +64,6 @@ export function App() {
   const [whyChoosePillars, setWhyChoosePillars] = useState<WhyChoosePillar[]>(initialWhyChoosePillars);
   const [clientReviews, setClientReviews] = useState<ClientReview[]>(initialClientReviews);
   const [selectedPackageName, setSelectedPackageName] = useState<string | undefined>(undefined);
-  const [selectedArtistName, setSelectedArtistName] = useState<string | undefined>(undefined);
 
   // SUBSCRIBE TO FIRESTORE REAL-TIME COLLECTIONS
   useEffect(() => {
@@ -181,6 +180,55 @@ export function App() {
   }, []);
 
 
+  // MOVING BLACK GLASS SCROLL PARALLAX ENGINE (compositor CSS vars, zero React re-renders)
+  useEffect(() => {
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion) return;
+
+    let rafId: number | null = null;
+    const updateGlassVars = () => {
+      rafId = null;
+      const y = window.scrollY || 0;
+      const root = document.documentElement.style;
+
+      const pane1X = Math.sin(y * 0.0018) * 75 - Math.min(y * 0.04, 80);
+      const pane1Y = Math.cos(y * 0.0014) * 45 - (y * 0.11) % 140;
+      const pane2X = Math.cos(y * 0.0016) * 85 + Math.min(y * 0.03, 60);
+      const pane2Y = Math.sin(y * 0.0015) * 55 + ((y * 0.08) % 120);
+      const pane3Y = Math.sin(y * 0.002) * 50 - ((y * 0.07) % 110);
+      const streakX = -25 + ((y * 0.09) % 75);
+      const slowWatermarkY = Math.sin(y * 0.0012) * 28;
+      const watermarkScale = Math.sin(y * 0.001) * 0.035;
+      const shinePos = 15 + ((y * 0.065) % 70);
+
+      root.setProperty('--glass-pane-1-x', `${pane1X.toFixed(1)}px`);
+      root.setProperty('--glass-pane-1-y', `${pane1Y.toFixed(1)}px`);
+      root.setProperty('--glass-pane-2-x', `${pane2X.toFixed(1)}px`);
+      root.setProperty('--glass-pane-2-y', `${pane2Y.toFixed(1)}px`);
+      root.setProperty('--glass-pane-3-y', `${pane3Y.toFixed(1)}px`);
+      root.setProperty('--glass-streak-x', `${streakX.toFixed(1)}%`);
+      root.setProperty('--glass-scroll-slow', `${slowWatermarkY.toFixed(1)}px`);
+      root.setProperty('--glass-scroll-scale', `${watermarkScale.toFixed(4)}`);
+      root.setProperty('--glass-shine-pos', `${shinePos.toFixed(1)}%`);
+    };
+
+    const handleScroll = () => {
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(updateGlassVars);
+      }
+    };
+
+    updateGlassVars();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
+
   const [authModalPortal, setAuthModalPortal] = useState<'admin' | 'team'>('team');
 
   // Handle Tab Switch Restrictions
@@ -201,15 +249,15 @@ export function App() {
   // Customer Booking Submission (Saves to Firestore + Dispatches Admin WhatsApp & Email Alerts)
   const handleBookingSubmit = async (
     bookingData: Partial<Booking>
-  ): Promise<{ success: boolean; booking?: Booking; whatsappAlert?: WhatsAppTriggerResult }> => {
+  ): Promise<{ success: boolean; booking?: Booking; whatsappAlert?: WhatsAppTriggerResult; emailResult?: EmailTriggerResult }> => {
     const bookingId = `BK-${Math.floor(1000 + Math.random() * 9000)}`;
     const newBooking: Booking = {
       id: bookingId,
       fullName: bookingData.fullName || '',
       contactNumber: bookingData.contactNumber || '',
       email: bookingData.email || '',
-      eventType: bookingData.eventType || 'Cinematic Wedding',
-      city: bookingData.city || 'Mumbai',
+      eventType: bookingData.eventType || 'Custom Shoot',
+      city: bookingData.city || '',
       eventDate: bookingData.eventDate || '',
       location: bookingData.location || '',
       preferredCallTime: bookingData.preferredCallTime || 'Morning (10 AM - 12 PM)',
@@ -217,17 +265,18 @@ export function App() {
       status: 'Pending',
       createdAt: new Date().toISOString(),
     };
+    const ownerEmail = resolveOwnerEmail(socials?.email);
 
     try {
       // 1. Store booking data in Firestore first
       await setFirestoreDoc('bookings', bookingId, newBooking);
 
       // 2. Dispatch Admin WhatsApp Alert & Confirmation Emails in parallel
-      const [whatsappAlert] = await Promise.all([
+      const [whatsappAlert, emailResult] = await Promise.all([
         triggerAdminWhatsAppAlert(newBooking, socials?.whatsapp),
-        triggerBookingConfirmationEmails(newBooking).catch((e) => {
-          console.error('Cloud function email trigger error:', e);
-          return null;
+        triggerBookingConfirmationEmails(newBooking, ownerEmail).catch((e) => {
+          console.error('Booking email trigger error:', e);
+          return undefined;
         }),
       ]);
 
@@ -243,23 +292,21 @@ export function App() {
       await setFirestoreDoc('bookings', bookingId, enrichedBooking);
       setBookings((prev) => [enrichedBooking, ...prev.filter((b) => b.id !== bookingId)]);
 
-      return { success: true, booking: enrichedBooking, whatsappAlert };
+      return { success: true, booking: enrichedBooking, whatsappAlert, emailResult };
     } catch (err) {
       console.error('Error saving booking to Firestore:', err);
-      // Fallback via Express API (also stores booking & triggers WhatsApp alert)
+      // Fallback via Express API (also stores booking & triggers WhatsApp + Email alert)
       try {
         const res = await fetch('/api/bookings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...bookingData, id: bookingId, adminWhatsApp: socials?.whatsapp }),
+          body: JSON.stringify({ ...bookingData, id: bookingId, adminWhatsApp: socials?.whatsapp, adminEmail: ownerEmail }),
         });
         const data = await res.json();
         if (data.success && data.booking) {
           setBookings((prev) => [data.booking, ...prev.filter((b) => b.id !== data.booking.id)]);
-          triggerBookingConfirmationEmails(data.booking).catch((e) =>
-            console.error('Cloud function email trigger error:', e)
-          );
-          return { success: true, booking: data.booking, whatsappAlert: data.whatsappAlert };
+          const emailResult = data.emailResult || await triggerBookingConfirmationEmails(data.booking, ownerEmail).catch(() => undefined);
+          return { success: true, booking: data.booking, whatsappAlert: data.whatsappAlert, emailResult };
         }
       } catch (e) {
         console.error(e);
@@ -290,6 +337,8 @@ export function App() {
       coverImage: reelData.coverImage || '',
       audioUrl: reelData.audioUrl ? reelData.audioUrl.trim() : '',
       videoUrl: reelData.videoUrl ? reelData.videoUrl.trim() : '',
+      ...(reelData.driveFileId ? { driveFileId: reelData.driveFileId.trim() } : {}),
+      ...(reelData.storageProvider ? { storageProvider: reelData.storageProvider } : {}),
       views: reelData.views || '0',
       duration: reelData.duration || '0:30',
       date: new Date().toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }),
@@ -375,7 +424,7 @@ export function App() {
       name: memberData.name || 'Team Cinematographer',
       role: memberData.role || 'Cinematographer',
       phone: memberData.phone || '+91 98765 00000',
-      email: memberData.email || 'team@iclicks.studio',
+      email: memberData.email || 'crew@wetheiclicks.com',
       accessKey: memberData.accessKey || 'iclicks@123',
       avatar: memberData.avatar || '',
       status: memberData.status || 'Active',
@@ -511,7 +560,7 @@ export function App() {
       city: booking.city,
       equipment: assignData.equipment,
       status: 'Assigned',
-      notes: assignData.notes || 'Assigned by Studio Admin',
+      notes: assignData.notes || 'Assigned by Admin',
     };
 
     try {
@@ -648,20 +697,58 @@ export function App() {
     scrollToSection('booking-section');
   };
 
-  const handleSelectArtist = (artistName: string) => {
-    setSelectedArtistName(artistName);
-    scrollToSection('booking-section');
-  };
-
   // Filter slots for logged in team member
   const loggedInTeamSlots = authenticatedTeamMember
     ? slots.filter((s) => s.teamMemberId === authenticatedTeamMember.id)
     : [];
 
   return (
-    <div className="min-h-screen bg-[#0A0A0A] text-[#f2f2f2] font-sans selection:bg-[#00cbfe] selection:text-black relative overflow-x-hidden">
-      {/* SUBTLE BACKGROUND WATERMARK OF ICLICKS LOGO ACROSS ALL PAGES */}
-      <WatermarkBackground opacity={0.035} />
+    <div className="min-h-screen bg-[#020306] text-[#f2f6fb] font-sans selection:bg-[#00cbfe] selection:text-black relative overflow-x-hidden">
+      {/* MOVING BLACK OBSIDIAN GLASS ARCHITECTURAL BACKDROP */}
+      <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden bg-[#020306]">
+        {/* Deep obsidian radial ambient base */}
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.045),transparent_58%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_75%,rgba(0,203,254,0.06),transparent_50%)]" />
+
+        {/* Sliding Smoked Glass Sheet 1 (Upper-Left Diagonal Plane) */}
+        <div
+          className="moving-glass-pane absolute -top-24 -left-32 w-[78vw] max-w-[980px] h-[520px] rounded-[48px] will-change-transform"
+          style={{
+            transform:
+              'translate3d(var(--glass-pane-1-x, 0px), var(--glass-pane-1-y, 0px), 0) rotate(-14deg)',
+          }}
+        />
+
+        {/* Sliding Smoked Glass Sheet 2 (Right Counter-Gliding Prism) */}
+        <div
+          className="moving-glass-pane absolute top-[22%] -right-36 w-[72vw] max-w-[900px] h-[560px] rounded-[56px] will-change-transform"
+          style={{
+            transform:
+              'translate3d(var(--glass-pane-2-x, 0px), var(--glass-pane-2-y, 0px), 0) rotate(16deg)',
+          }}
+        />
+
+        {/* Sliding Specular Glass Refraction Ribbon */}
+        <div
+          className="moving-glass-ribbon absolute top-[48%] -left-[25%] w-[150%] h-40 will-change-transform"
+          style={{
+            transform:
+              'translate3d(var(--glass-streak-x, -10%), var(--glass-pane-3-y, 0px), 0) rotate(-9deg)',
+          }}
+        />
+
+        {/* Sliding Lower Obsidian Glass Bevel */}
+        <div
+          className="moving-glass-pane absolute -bottom-32 left-[12%] w-[76vw] max-w-[940px] h-[440px] rounded-[44px] will-change-transform"
+          style={{
+            transform:
+              'translate3d(calc(var(--glass-pane-1-x, 0px) * -0.7), var(--glass-pane-3-y, 0px), 0) rotate(8deg)',
+          }}
+        />
+      </div>
+
+      {/* BACKGROUND WATERMARK OF ICLICKS LOGO ACROSS ALL PAGES */}
+      <WatermarkBackground opacity={0.09} logoUrl={socials?.customLogoUrl} />
 
       {/* SHOT ON IPHONE INTERACTIVE SHOWCASE MODAL */}
       <IPhoneShowcaseModal
@@ -675,11 +762,11 @@ export function App() {
 
       {/* LOGIN & AUTHENTICATION MODAL */}
       {showAuthModal && (
-        <div className="fixed inset-0 bg-black/85 backdrop-blur-xl z-[100] flex items-center justify-center p-5 overflow-y-auto">
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-2xl z-[100] flex items-center justify-center p-5 overflow-y-auto">
           <div className="w-full max-w-md relative">
             <button
               onClick={() => setShowAuthModal(false)}
-              className="absolute -top-10 right-0 text-neutral-400 hover:text-white font-mono text-xs uppercase"
+              className="absolute -top-10 right-0 text-neutral-300 hover:text-white font-mono text-xs uppercase px-3 py-1 rounded-full glass-pill"
             >
               Close [✕]
             </button>
@@ -723,14 +810,14 @@ export function App() {
               onReelsClick={() => scrollToSection('reels-section')}
               onOpenIPhoneModal={() => setShowIPhoneModal(true)}
               socials={socials}
-              customLogoUrl={formConfig?.customLogoUrl}
+              customLogoUrl={socials?.customLogoUrl}
             />
 
             {/* Why Choose ICLICKS */}
             <WhyChoose pillars={whyChoosePillars} onOpenIPhoneModal={() => setShowIPhoneModal(true)} />
 
             {/* Meet the Team Section */}
-            <TeamSection teamMembers={teamMembers} onSelectArtistForBooking={handleSelectArtist} />
+            <TeamSection teamMembers={teamMembers} />
 
             {/* Reels & MP3 Audio Section */}
             <ReelsSection reels={reels} onBookClick={() => scrollToSection('booking-section')} />
@@ -746,7 +833,6 @@ export function App() {
               formConfig={formConfig}
               onSubmitBooking={handleBookingSubmit}
               preselectedPackageName={selectedPackageName}
-              requestedArtistName={selectedArtistName}
               onOpenTrackerModal={handleOpenTrackerModal}
             />
 

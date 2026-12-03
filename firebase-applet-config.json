@@ -1,12 +1,11 @@
 {
-  "projectId": "gothic-tempest-494705-d4",
-  "appId": "1:395557434136:web:90679a8a6691cc06f9246d",
-  "apiKey": "AIzaSyDRIZHRo-tmMtgKvBhivXWFSOQ4nwbTBvk",
-  "authDomain": "gothic-tempest-494705-d4.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-iclicksstudio-7bf6c09f-6ea4-49de-bc65-1d7111435d77",
-  "storageBucket": "gothic-tempest-494705-d4.firebasestorage.app",
-  "messagingSenderId": "395557434136",
+  "projectId": "gen-lang-client-0005583001",
+  "appId": "1:221770456184:web:6cdd943ec3a99dc22a218d",
+  "apiKey": "AIzaSyBzp-cRlMFBVC1WgxZkBjPGQEbLzIwOPEI",
+  "authDomain": "gen-lang-client-0005583001.firebaseapp.com",
+  "storageBucket": "gen-lang-client-0005583001.firebasestorage.app",
+  "messagingSenderId": "221770456184",
   "measurementId": "",
-  "oAuthClientId": "395557434136-7pu9dqhoitm845rki0et7r9ijgr6eknk.apps.googleusercontent.com",
+  "oAuthClientId": "221770456184-fcln1kdomk3con8c5d30vlnt1c18ifpl.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

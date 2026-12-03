@@ -25,7 +25,7 @@ export const ClientReviews: React.FC<ClientReviewsProps> = ({ reviews, onBookCli
   return (
     <section
       id="reviews-section"
-      className="py-24 px-5 md:px-16 bg-[#050505] relative border-t border-neutral-900"
+      className="py-24 px-5 md:px-16 bg-transparent relative border-t border-white/10"
     >
       <div className="max-w-6xl mx-auto">
         {/* Section Header */}
@@ -43,15 +43,15 @@ export const ClientReviews: React.FC<ClientReviewsProps> = ({ reviews, onBookCli
           </div>
 
           {averageRating && (
-            <div className="shrink-0 flex items-center gap-4 border border-neutral-800 bg-[#121212] rounded-2xl px-5 py-3.5">
+            <div className="shrink-0 flex items-center gap-4 glass-surface rounded-2xl px-5 py-3.5">
               <div>
                 <div className="flex items-baseline gap-1.5">
                   <span className="text-2xl font-extrabold text-white font-heading tabular-nums">
                     {averageRating}
                   </span>
-                  <span className="text-xs text-neutral-400 font-sans">/ 5.0</span>
+                  <span className="text-xs text-neutral-300 font-sans">/ 5.0</span>
                 </div>
-                <p className="text-xs text-neutral-400 font-sans tabular-nums">
+                <p className="text-xs text-neutral-300 font-sans tabular-nums">
                   {publishedReviews.length} {publishedReviews.length === 1 ? 'client review' : 'client reviews'}
                 </p>
               </div>
@@ -66,23 +66,23 @@ export const ClientReviews: React.FC<ClientReviewsProps> = ({ reviews, onBookCli
 
         {/* Empty State */}
         {publishedReviews.length === 0 ? (
-          <div className="bg-[#121212] border border-neutral-800 rounded-2xl p-12 text-center max-w-xl mx-auto">
+          <div className="glass-surface rounded-3xl p-12 text-center max-w-xl mx-auto">
             <MessageSquareHeart className="w-10 h-10 text-[#00cbfe] mx-auto mb-4" />
             <h3 className="text-xl font-bold font-heading text-white mb-2">Client Stories Coming Soon</h3>
-            <p className="text-sm text-neutral-400 font-sans leading-relaxed mb-6">
-              Verified testimonials from our recent shoots are published directly from our studio archive. Planning an upcoming celebration or brand film?
+            <p className="text-sm text-neutral-300 font-sans leading-relaxed mb-6">
+              Verified testimonials from our recent shoots are published directly from our archive. Planning an upcoming celebration or brand film?
             </p>
             {onBookClick ? (
               <button
                 onClick={onBookClick}
-                className="inline-flex items-center gap-2 px-6 py-3 bg-[#00cbfe] text-black font-heading font-bold text-xs tracking-wide rounded-full hover:bg-sky-400 transition-all shadow-[0_0_15px_rgba(0,203,254,0.3)]"
+                className="inline-flex items-center gap-2 px-6 py-3 bg-[#00cbfe] text-black font-heading font-bold text-xs tracking-wide rounded-full hover:bg-sky-300 transition-all shadow-[0_0_18px_rgba(0,203,254,0.35)]"
               >
                 Check Date Availability <ArrowRight size={14} />
               </button>
             ) : (
               <a
                 href="#booking-section"
-                className="inline-flex items-center gap-2 px-6 py-3 bg-[#00cbfe] text-black font-heading font-bold text-xs tracking-wide rounded-full hover:bg-sky-400 transition-all shadow-[0_0_15px_rgba(0,203,254,0.3)]"
+                className="inline-flex items-center gap-2 px-6 py-3 bg-[#00cbfe] text-black font-heading font-bold text-xs tracking-wide rounded-full hover:bg-sky-300 transition-all shadow-[0_0_18px_rgba(0,203,254,0.35)]"
               >
                 Check Date Availability <ArrowRight size={14} />
               </a>
@@ -96,10 +96,10 @@ export const ClientReviews: React.FC<ClientReviewsProps> = ({ reviews, onBookCli
               return (
                 <article
                   key={review.id}
-                  className={`rounded-3xl bg-[#121212] p-7 md:p-8 flex flex-col justify-between transition-all duration-300 border ${
+                  className={`rounded-3xl p-7 md:p-8 flex flex-col justify-between transition-all duration-300 hover:-translate-y-1 ${
                     review.featured
-                      ? 'border-[#00cbfe]/45 shadow-[0_0_24px_rgba(0,203,254,0.08)]'
-                      : 'border-neutral-800 hover:border-neutral-700'
+                      ? 'glass-accent'
+                      : 'glass-surface hover:border-white/25'
                   }`}
                 >
                   <div>
@@ -116,7 +116,7 @@ export const ClientReviews: React.FC<ClientReviewsProps> = ({ reviews, onBookCli
                             className={
                               star <= ratingCount
                                 ? 'fill-[#00cbfe] text-[#00cbfe]'
-                                : 'text-neutral-700'
+                                : 'text-neutral-600'
                             }
                           />
                         ))}
@@ -130,23 +130,23 @@ export const ClientReviews: React.FC<ClientReviewsProps> = ({ reviews, onBookCli
                     </div>
 
                     {/* Quote */}
-                    <Quote size={20} className="text-[#00cbfe]/35 mb-3" />
-                    <blockquote className="text-neutral-200 text-sm md:text-[15px] font-sans leading-relaxed">
+                    <Quote size={20} className="text-[#00cbfe]/40 mb-3" />
+                    <blockquote className="text-neutral-100 text-sm md:text-[15px] font-sans leading-relaxed">
                       “{review.quote}”
                     </blockquote>
                   </div>
 
                   {/* Client Attribution */}
-                  <footer className="pt-5 mt-6 border-t border-neutral-800/80">
+                  <footer className="pt-5 mt-6 border-t border-white/10">
                     <p className="font-heading font-bold text-white text-base tracking-tight">
                       {review.clientName}
                     </p>
-                    <p className="text-xs text-neutral-400 font-sans mt-1">
+                    <p className="text-xs text-neutral-300 font-sans mt-1">
                       {review.eventType} · {review.city}
                       {review.eventDate ? ` · ${review.eventDate}` : ''}
                     </p>
                     {review.packageOrService && (
-                      <p className="text-xs text-[#00cbfe]/90 font-sans mt-1.5">
+                      <p className="text-xs text-[#00cbfe] font-sans mt-1.5">
                         {review.packageOrService}
                       </p>
                     )}

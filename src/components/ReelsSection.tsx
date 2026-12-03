@@ -13,8 +13,17 @@ import {
   Grid,
   Layers,
   AlertCircle,
+  ExternalLink,
 } from 'lucide-react';
 import { Reel } from '../types';
+import {
+  extractGoogleDriveFileId,
+  getGoogleDriveEmbedUrl,
+  getGoogleDriveProxyThumbUrl,
+  getGoogleDriveShareUrl,
+  getGoogleDriveStreamUrl,
+  getGoogleDriveThumbnailUrl,
+} from '../lib/googleDrive';
 
 interface ReelsSectionProps {
   reels: Reel[];
@@ -30,7 +39,10 @@ function normalizeDirectVideoUrl(rawUrl?: string): string {
   return url;
 }
 
-function getEmbedUrl(rawUrl?: string): string | null {
+function getEmbedUrl(rawUrl?: string, driveFileId?: string): string | null {
+  if (driveFileId) {
+    return getGoogleDriveEmbedUrl(driveFileId);
+  }
   if (!rawUrl) return null;
   const url = rawUrl.trim();
 
@@ -54,10 +66,10 @@ function getEmbedUrl(rawUrl?: string): string | null {
     return `https://www.instagram.com/reel/${igMatch[1]}/embed`;
   }
 
-  // Google Drive shared file link
-  const gdriveMatch = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
-  if (gdriveMatch?.[1]) {
-    return `https://drive.google.com/file/d/${gdriveMatch[1]}/preview`;
+  // Google Drive shared file link (file/d/, open?id=, uc?id=, thumbnail?id=)
+  const gdriveId = extractGoogleDriveFileId(url);
+  if (gdriveId) {
+    return getGoogleDriveEmbedUrl(gdriveId);
   }
 
   return null;
@@ -66,15 +78,27 @@ function getEmbedUrl(rawUrl?: string): string | null {
 interface ReelCardVideoProps {
   src: string;
   shouldPlay: boolean;
+  posterUrl?: string;
+  fallbackAlt?: string;
 }
 
-const ReelCardVideo: React.FC<ReelCardVideoProps> = ({ src, shouldPlay }) => {
+const ReelCardVideo: React.FC<ReelCardVideoProps> = ({ src, shouldPlay, posterUrl, fallbackAlt }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [hasError, setHasError] = useState(false);
+  const [posterStep, setPosterStep] = useState(0);
+
+  const driveIdForPoster = extractGoogleDriveFileId(src) || (posterUrl ? extractGoogleDriveFileId(posterUrl) : null);
+  const resolvedPoster =
+    posterStep === 0
+      ? posterUrl
+      : posterStep === 1 && driveIdForPoster
+      ? getGoogleDriveThumbnailUrl(driveIdForPoster)
+      : undefined;
 
   useEffect(() => {
     setHasError(false);
-  }, [src]);
+    setPosterStep(0);
+  }, [src, posterUrl]);
 
   useEffect(() => {
     const el = videoRef.current;
@@ -89,6 +113,18 @@ const ReelCardVideo: React.FC<ReelCardVideoProps> = ({ src, shouldPlay }) => {
   }, [shouldPlay, hasError]);
 
   if (hasError) {
+    if (resolvedPoster) {
+      return (
+        <img
+          src={resolvedPoster}
+          alt={fallbackAlt || 'Reel preview'}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setPosterStep((s) => s + 1)}
+          className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+        />
+      );
+    }
     return <div className="absolute inset-0 bg-gradient-to-br from-[#0e1a20] via-[#101010] to-[#050505]" />;
   }
 
@@ -96,11 +132,30 @@ const ReelCardVideo: React.FC<ReelCardVideoProps> = ({ src, shouldPlay }) => {
     <video
       ref={videoRef}
       src={src}
+      poster={posterUrl}
       muted
       loop
       playsInline
       preload="metadata"
       onError={() => setHasError(true)}
+      className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+    />
+  );
+};
+
+const DriveCardPoster: React.FC<{ fileId: string; alt: string }> = ({ fileId, alt }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  if (imgFailed) {
+    return <div className="absolute inset-0 bg-gradient-to-br from-[#0e1a20] via-[#101010] to-[#050505]" />;
+  }
+
+  return (
+    <img
+      src={getGoogleDriveThumbnailUrl(fileId)}
+      alt={alt}
+      loading="lazy"
+      onError={() => setImgFailed(true)}
       className="absolute inset-0 w-full h-full object-cover pointer-events-none"
     />
   );
@@ -112,6 +167,7 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
   const [selectedTag, setSelectedTag] = useState<string>('All');
   const [videoModalReel, setVideoModalReel] = useState<Reel | null>(null);
   const [videoLoadError, setVideoLoadError] = useState(false);
+  const [useDriveEmbedFallback, setUseDriveEmbedFallback] = useState(false);
   const [viewMode, setViewMode] = useState<'3d' | 'grid'>('3d');
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -143,6 +199,7 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
   const handleOpenReel = (reel: Reel) => {
     stopStandaloneAudio();
     setVideoLoadError(false);
+    setUseDriveEmbedFallback(false);
     setVideoModalReel(reel);
   };
 
@@ -159,7 +216,7 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
   };
 
   const togglePlayAudio = (reel: Reel) => {
-    if (reel.videoUrl) {
+    if (reel.videoUrl || reel.driveFileId) {
       handleOpenReel(reel);
       return;
     }
@@ -223,11 +280,16 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
     };
   };
 
-  const modalEmbedUrl = videoModalReel ? getEmbedUrl(videoModalReel.videoUrl) : null;
+  const modalDriveId = videoModalReel
+    ? videoModalReel.driveFileId || extractGoogleDriveFileId(videoModalReel.videoUrl)
+    : null;
+  const modalEmbedUrl = videoModalReel
+    ? getEmbedUrl(videoModalReel.videoUrl, videoModalReel.driveFileId)
+    : null;
   const modalDirectVideoUrl = videoModalReel ? normalizeDirectVideoUrl(videoModalReel.videoUrl) : '';
 
   return (
-    <section id="reels-section" className="py-16 sm:py-24 px-3 sm:px-6 md:px-12 bg-[#050505] text-white relative overflow-hidden">
+    <section id="reels-section" className="py-16 sm:py-24 px-3 sm:px-6 md:px-12 bg-transparent border-t border-white/10 text-white relative overflow-hidden">
       {/* Standalone Audio Player (only loaded when a reel actually has its own audioUrl) */}
       <audio
         ref={audioRef}
@@ -238,14 +300,14 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
       {/* FULLSCREEN THEATER VIDEO MODAL FOR ORIGINAL UPLOADED REELS */}
       {videoModalReel && (
         <div
-          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-2xl flex items-center justify-center p-3 sm:p-6 animate-fade-in"
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-2xl flex items-center justify-center p-3 sm:p-6 animate-fade-in"
           onClick={() => setVideoModalReel(null)}
         >
           <div
-            className="relative w-full max-w-3xl bg-[#121212] border border-[#00cbfe]/40 rounded-3xl overflow-hidden shadow-[0_20px_60px_rgba(0,0,0,0.8)] flex flex-col max-h-[92vh]"
+            className="relative w-full max-w-3xl glass-surface-strong rounded-3xl overflow-hidden flex flex-col max-h-[92vh]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-5 py-4 border-b border-neutral-800 bg-[#1A1A1A]">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-white/12 bg-white/[0.04]">
               <div className="flex items-center gap-2">
                 <Film className="text-[#00cbfe]" size={20} />
                 <div>
@@ -259,7 +321,7 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
               </div>
               <button
                 onClick={() => setVideoModalReel(null)}
-                className="p-2.5 text-neutral-400 hover:text-white bg-neutral-800 hover:bg-neutral-700 rounded-full transition-colors"
+                className="p-2.5 text-neutral-300 hover:text-white glass-pill hover:bg-white/15 rounded-full transition-colors"
                 aria-label="Close reel player"
               >
                 <X size={20} />
@@ -267,16 +329,60 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
             </div>
 
             <div className="relative flex-1 bg-black flex flex-col items-center justify-center overflow-hidden p-3 sm:p-5 min-h-[320px]">
-              {videoModalReel.videoUrl ? (
-                modalEmbedUrl ? (
-                  <div className="w-full aspect-video sm:aspect-[9/16] max-h-[70vh] rounded-2xl overflow-hidden bg-black">
-                    <iframe
-                      src={modalEmbedUrl}
-                      title={videoModalReel.title}
-                      className="w-full h-full border-0"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-                      allowFullScreen
-                    />
+              {videoModalReel.videoUrl || modalDriveId ? (
+                modalDriveId ? (
+                  <div className="w-full flex flex-col items-center gap-3">
+                    {!useDriveEmbedFallback ? (
+                      <video
+                        key={`drive-${modalDriveId}`}
+                        src={getGoogleDriveStreamUrl(modalDriveId)}
+                        poster={getGoogleDriveProxyThumbUrl(modalDriveId)}
+                        controls
+                        autoPlay
+                        playsInline
+                        onError={() => setUseDriveEmbedFallback(true)}
+                        className="w-full max-h-[68vh] rounded-2xl bg-black object-contain"
+                      />
+                    ) : (
+                      <div className="w-full max-w-[400px] sm:max-w-full aspect-[9/16] sm:aspect-video max-h-[66vh] mx-auto rounded-2xl overflow-hidden bg-black">
+                        <iframe
+                          src={getGoogleDriveEmbedUrl(modalDriveId)}
+                          title={videoModalReel.title}
+                          className="w-full h-full border-0"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                          allowFullScreen
+                        />
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 w-full px-1 text-[11px] text-neutral-400">
+                      <button
+                        type="button"
+                        onClick={() => setUseDriveEmbedFallback((prev) => !prev)}
+                        className="text-neutral-300 hover:text-white underline cursor-pointer"
+                      >
+                        {useDriveEmbedFallback ? 'Use Direct Video Player' : 'Switch to Google Drive Player'}
+                      </button>
+                      <a
+                        href={getGoogleDriveShareUrl(modalDriveId)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[#00cbfe] hover:underline shrink-0"
+                      >
+                        Open in Drive <ExternalLink size={12} />
+                      </a>
+                    </div>
+                  </div>
+                ) : modalEmbedUrl ? (
+                  <div className="w-full flex flex-col items-center gap-2.5">
+                    <div className="w-full aspect-video max-h-[66vh] rounded-2xl overflow-hidden bg-black">
+                      <iframe
+                        src={modalEmbedUrl}
+                        title={videoModalReel.title}
+                        className="w-full h-full border-0"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                        allowFullScreen
+                      />
+                    </div>
                   </div>
                 ) : videoLoadError ? (
                   <div className="text-center space-y-3 py-12 px-6 max-w-md">
@@ -285,7 +391,7 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
                       Video file is not reachable on this host yet.
                     </p>
                     <p className="text-xs text-neutral-400 font-sans leading-relaxed">
-                      If this reel was uploaded locally in Studio preview, redeploy the updated <code className="text-[#00cbfe]">public/uploads</code> folder or use a public Google Drive, YouTube, Vimeo, or direct MP4 URL so it streams on the live domain.
+                      If this reel was uploaded locally in preview mode, redeploy the updated <code className="text-[#00cbfe]">public/uploads</code> folder or use Google Drive, YouTube, Vimeo, or a direct MP4 URL so it streams on the live domain.
                     </p>
                   </div>
                 ) : (
@@ -316,21 +422,21 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
                   <p className="text-sm text-neutral-300 font-heading font-semibold">
                     No video source attached to this reel yet.
                   </p>
-                  <p className="text-xs text-neutral-500 font-sans">
-                    Upload an MP4 file or paste a Google Drive / YouTube / Vimeo link from Studio Management.
+                  <p className="text-xs text-neutral-400 font-sans">
+                    Upload an MP4 file or paste a Google Drive / YouTube / Vimeo link from the Admin Dashboard.
                   </p>
                 </div>
               )}
 
               {videoModalReel.videoUrl && videoModalReel.audioUrl && (
-                <div className="w-full max-w-md mt-4 pt-3 border-t border-neutral-800">
+                <div className="w-full max-w-md mt-4 pt-3 border-t border-white/10">
                   <p className="text-[11px] font-mono text-neutral-400 mb-1.5">Separate Soundtrack</p>
                   <audio src={videoModalReel.audioUrl} controls className="w-full" />
                 </div>
               )}
             </div>
 
-            <div className="px-5 py-3 bg-[#1A1A1A] border-t border-neutral-800 flex items-center justify-between font-heading font-medium text-xs text-neutral-400">
+            <div className="px-5 py-3 bg-white/[0.04] border-t border-white/12 flex items-center justify-between font-heading font-medium text-xs text-neutral-300">
               <span>{videoModalReel.category}</span>
               <span>{videoModalReel.duration}</span>
             </div>
@@ -352,13 +458,13 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
 
           <div className="flex flex-wrap items-center gap-3">
             {/* View Mode Switcher (Deck vs Grid) */}
-            <div className="bg-[#121212] border border-neutral-800 rounded-full p-1 flex items-center shadow-md">
+            <div className="glass-pill rounded-full p-1 flex items-center shadow-md">
               <button
                 onClick={() => setViewMode('3d')}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-heading font-bold transition-all flex items-center gap-1.5 ${
                   viewMode === '3d'
                     ? 'bg-[#00cbfe] text-black shadow-sm'
-                    : 'text-neutral-400 hover:text-white'
+                    : 'text-neutral-300 hover:text-white'
                 }`}
               >
                 <Layers size={14} /> Deck View
@@ -368,7 +474,7 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
                 className={`px-3.5 py-1.5 rounded-full text-xs font-heading font-bold transition-all flex items-center gap-1.5 ${
                   viewMode === 'grid'
                     ? 'bg-[#00cbfe] text-black shadow-sm'
-                    : 'text-neutral-400 hover:text-white'
+                    : 'text-neutral-300 hover:text-white'
                 }`}
               >
                 <Grid size={14} /> Grid View
@@ -376,9 +482,9 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
             </div>
 
             {/* Play Active Reel Button or Audio Track Pill */}
-            {currentActiveReel && (currentActiveReel.videoUrl || currentActiveReel.audioUrl) && (
-              <div className="bg-[#121212] border border-neutral-800 rounded-full px-3.5 py-1.5 flex items-center gap-3 shadow-md">
-                {currentActiveReel.videoUrl ? (
+            {currentActiveReel && (currentActiveReel.videoUrl || currentActiveReel.driveFileId || currentActiveReel.audioUrl) && (
+              <div className="glass-pill rounded-full px-3.5 py-1.5 flex items-center gap-3 shadow-md">
+                {currentActiveReel.videoUrl || currentActiveReel.driveFileId ? (
                   <Film className="w-4 h-4 text-[#00cbfe]" />
                 ) : (
                   <Music className="w-4 h-4 text-[#00cbfe]" />
@@ -389,9 +495,9 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
                 <button
                   onClick={() => togglePlayAudio(currentActiveReel)}
                   className="p-1.5 rounded-full bg-[#00cbfe] text-black hover:bg-sky-300 transition-transform"
-                  aria-label={currentActiveReel.videoUrl ? 'Watch active reel' : 'Play audio track'}
+                  aria-label={currentActiveReel.videoUrl || currentActiveReel.driveFileId ? 'Watch active reel' : 'Play audio track'}
                 >
-                  {isPlaying && !currentActiveReel.videoUrl ? <Pause size={12} /> : <Play size={12} />}
+                  {isPlaying && !(currentActiveReel.videoUrl || currentActiveReel.driveFileId) ? <Pause size={12} /> : <Play size={12} />}
                 </button>
               </div>
             )}
@@ -411,7 +517,7 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
                 className={`px-4 py-2 rounded-full text-xs font-heading uppercase tracking-wider transition-all whitespace-nowrap flex items-center gap-1.5 ${
                   selectedTag === tag
                     ? 'bg-[#00cbfe] text-black font-bold shadow-md'
-                    : 'bg-[#121212] text-neutral-400 border border-neutral-800 hover:text-white hover:border-neutral-700'
+                    : 'glass-pill text-neutral-300 hover:text-white hover:border-white/30'
                 }`}
               >
                 {tag}
@@ -422,18 +528,18 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
 
         {/* Empty state when no reels exist */}
         {displayReels.length === 0 && (
-          <div className="py-20 px-6 text-center bg-[#121212]/90 border border-neutral-800 rounded-3xl max-w-xl mx-auto my-8 shadow-2xl">
-            <div className="w-16 h-16 bg-[#00cbfe]/10 rounded-2xl flex items-center justify-center mx-auto mb-4 text-[#00cbfe] border border-[#00cbfe]/30">
+          <div className="py-20 px-6 text-center glass-surface rounded-3xl max-w-xl mx-auto my-8">
+            <div className="w-16 h-16 bg-[#00cbfe]/15 rounded-2xl flex items-center justify-center mx-auto mb-4 text-[#00cbfe] border border-[#00cbfe]/35">
               <Film size={32} />
             </div>
             <h3 className="text-xl font-bold text-white font-heading mb-2">Reels Coming Soon</h3>
-            <p className="text-neutral-400 text-xs font-sans max-w-md mx-auto mb-6 leading-relaxed">
+            <p className="text-neutral-300 text-xs font-sans max-w-md mx-auto mb-6 leading-relaxed">
               Our latest wedding highlights and short films will be shared here shortly.
             </p>
             {onBookClick && (
               <button
                 onClick={onBookClick}
-                className="px-6 py-3 bg-[#00cbfe] hover:bg-sky-400 text-black font-heading font-bold text-xs tracking-wide rounded-full transition-all shadow-[0_0_20px_rgba(0,203,254,0.3)]"
+                className="px-6 py-3 bg-[#00cbfe] hover:bg-sky-300 text-black font-heading font-bold text-xs tracking-wide rounded-full transition-all shadow-[0_0_20px_rgba(0,203,254,0.3)]"
               >
                 Book Your Date
               </button>
@@ -457,7 +563,8 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
                 const isCenter = diff === 0;
                 const style = getCardStyle(index);
                 const directUrl = normalizeDirectVideoUrl(reel.videoUrl);
-                const isDirectVideo = Boolean(directUrl && !getEmbedUrl(directUrl));
+                const driveId = reel.driveFileId || extractGoogleDriveFileId(reel.videoUrl);
+                const isDirectVideo = Boolean(directUrl && !getEmbedUrl(directUrl, reel.driveFileId));
 
                 return (
                   <div
@@ -477,9 +584,16 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
                         : 'border-white/20 hover:border-white/60 hover:brightness-110'
                     }`}
                   >
-                    {/* Render Actual Uploaded Video Preview or Fallback Backdrop */}
+                    {/* Render Actual Uploaded Video Preview, Google Drive Stream+Poster, or Fallback Backdrop */}
                     {isDirectVideo ? (
                       <ReelCardVideo src={directUrl} shouldPlay={isCenter} />
+                    ) : driveId ? (
+                      <ReelCardVideo
+                        src={getGoogleDriveStreamUrl(driveId)}
+                        shouldPlay={isCenter}
+                        posterUrl={getGoogleDriveProxyThumbUrl(driveId)}
+                        fallbackAlt={reel.title}
+                      />
                     ) : (
                       <div className="absolute inset-0 bg-gradient-to-br from-[#0e1a20] via-[#101010] to-[#050505]" />
                     )}
@@ -538,7 +652,7 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
 
                 <button
                   onClick={() => currentActiveReel && handleOpenReel(currentActiveReel)}
-                  className="px-5 sm:px-6 py-3.5 bg-[#121212] hover:bg-[#1E1E1E] text-white border border-neutral-800 hover:border-neutral-700 font-heading font-semibold text-xs tracking-wide rounded-full transition-all shadow-sm"
+                  className="px-5 sm:px-6 py-3.5 glass-pill hover:bg-white/15 text-white font-heading font-semibold text-xs tracking-wide rounded-full transition-all shadow-sm"
                 >
                   Watch Full Reel
                 </button>
@@ -547,7 +661,7 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
               <div className="flex items-center gap-4">
                 <button
                   onClick={handlePrev}
-                  className="w-10 h-10 rounded-full bg-[#121212] border border-neutral-800 text-white hover:bg-[#00cbfe] hover:text-black transition-all flex items-center justify-center shadow-md active:scale-95"
+                  className="w-10 h-10 rounded-full glass-pill text-white hover:bg-[#00cbfe] hover:text-black transition-all flex items-center justify-center shadow-md active:scale-95"
                   title="Previous Reel"
                 >
                   <ChevronLeft size={20} />
@@ -564,7 +678,7 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
                       className={`h-2 rounded-full transition-all ${
                         idx === activeReelIndex % displayReels.length
                           ? 'w-6 bg-[#00cbfe]'
-                          : 'w-2 bg-neutral-700 hover:bg-neutral-500'
+                          : 'w-2 bg-white/25 hover:bg-white/50'
                       }`}
                     />
                   ))}
@@ -572,7 +686,7 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
 
                 <button
                   onClick={handleNext}
-                  className="w-10 h-10 rounded-full bg-[#121212] border border-neutral-800 text-white hover:bg-[#00cbfe] hover:text-black transition-all flex items-center justify-center shadow-md active:scale-95"
+                  className="w-10 h-10 rounded-full glass-pill text-white hover:bg-[#00cbfe] hover:text-black transition-all flex items-center justify-center shadow-md active:scale-95"
                   title="Next Reel"
                 >
                   <ChevronRight size={20} />
@@ -581,7 +695,7 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
 
               <div className="flex items-center gap-2">
                 <a
-                  href="https://wa.me/919876543210?text=Hi%20iCLICKS%20Studio!%20I%20saw%20your%20Reel%20Showcase%20and%20want%20to%20book%20a%20creator."
+                  href="https://wa.me/919876543210?text=Hi%20iCLICKS!%20I%20saw%20your%20Reel%20Showcase%20and%20want%20to%20book%20a%20creator."
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-11 h-11 rounded-full bg-[#25D366] text-white flex items-center justify-center shadow-[0_0_15px_rgba(37,211,102,0.4)] hover:scale-105 transition-transform"
@@ -599,7 +713,8 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 animate-fade-in">
             {displayReels.map((reel) => {
               const directUrl = normalizeDirectVideoUrl(reel.videoUrl);
-              const isDirectVideo = Boolean(directUrl && !getEmbedUrl(directUrl));
+              const driveId = reel.driveFileId || extractGoogleDriveFileId(reel.videoUrl);
+              const isDirectVideo = Boolean(directUrl && !getEmbedUrl(directUrl, reel.driveFileId));
 
               return (
                 <div
@@ -609,6 +724,13 @@ export const ReelsSection: React.FC<ReelsSectionProps> = ({ reels, onBookClick }
                 >
                   {isDirectVideo ? (
                     <ReelCardVideo src={directUrl} shouldPlay />
+                  ) : driveId ? (
+                    <ReelCardVideo
+                      src={getGoogleDriveStreamUrl(driveId)}
+                      shouldPlay
+                      posterUrl={getGoogleDriveProxyThumbUrl(driveId)}
+                      fallbackAlt={reel.title}
+                    />
                   ) : (
                     <div className="absolute inset-0 bg-gradient-to-br from-[#0e1a20] via-[#101010] to-[#050505]" />
                   )}

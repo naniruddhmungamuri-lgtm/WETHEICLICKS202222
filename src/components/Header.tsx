@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Calendar, Film, Lock, ShieldCheck, Menu, X, Instagram, Youtube, Facebook, MessageCircle, Phone, Clock, Users } from 'lucide-react';
+import { Calendar, Film, Lock, ShieldCheck, Menu, X, Instagram, Facebook, MessageCircle, Clock, Users } from 'lucide-react';
 import { IClicksLogo } from './IClicksLogo';
 import { SocialLinks } from '../types';
 
@@ -34,11 +34,11 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="bg-[#050505]/95 backdrop-blur-xl border-b border-neutral-800/80 text-white flex justify-between items-center w-full px-5 md:px-12 py-3.5 z-50 fixed top-0 left-0 shadow-[0_4px_25px_rgba(0,0,0,0.8)]">
+    <header className="bg-black/72 backdrop-blur-2xl border-b border-white/14 text-white flex justify-between items-center w-full px-5 md:px-12 py-3 z-50 fixed top-0 left-0 shadow-[0_10px_36px_rgba(0,0,0,0.72),inset_0_-1px_0_rgba(255,255,255,0.06)]">
       {/* Brand Logo & Name */}
       <div className="flex items-center gap-3">
         <button
-          className="lg:hidden p-2 hover:bg-neutral-800 rounded-xl transition-colors"
+          className="lg:hidden p-2 hover:bg-white/10 rounded-xl transition-colors"
           onClick={(e) => {
             e.stopPropagation();
             setMobileMenuOpen(!mobileMenuOpen);
@@ -52,7 +52,7 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Desktop Navigation Links */}
-      <nav className="hidden lg:flex items-center gap-7 text-xs font-heading font-semibold tracking-wide text-neutral-300">
+      <nav className="hidden lg:flex items-center gap-7 text-xs font-heading font-semibold tracking-wide text-neutral-200">
         <button onClick={() => handleNavClick('why-us-section')} className="hover:text-[#00cbfe] transition-colors whitespace-nowrap shrink-0">
           About
         </button>
@@ -83,13 +83,13 @@ export const Header: React.FC<HeaderProps> = ({
         {onOpenTrackerModal && (
           <button
             onClick={onOpenTrackerModal}
-            className="hover:text-emerald-400 transition-colors flex items-center gap-1.5 text-emerald-400 font-bold whitespace-nowrap shrink-0"
+            className="hover:text-emerald-300 transition-colors flex items-center gap-1.5 text-emerald-400 font-bold whitespace-nowrap shrink-0"
           >
             <Clock className="w-3.5 h-3.5 text-emerald-400" /> Track Booking
           </button>
         )}
 
-        <button onClick={() => handleNavClick('booking-section')} className="text-black font-bold hover:bg-sky-400 transition-all flex items-center gap-1.5 bg-[#00cbfe] px-4 py-2 rounded-full shadow-[0_0_15px_rgba(0,203,254,0.3)] cursor-pointer whitespace-nowrap shrink-0">
+        <button onClick={() => handleNavClick('booking-section')} className="text-black font-bold hover:bg-sky-300 transition-all flex items-center gap-1.5 bg-[#00cbfe] px-4 py-2 rounded-full shadow-[0_0_20px_rgba(0,203,254,0.4)] cursor-pointer whitespace-nowrap shrink-0">
           Book Your Date
         </button>
       </nav>
@@ -97,27 +97,16 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Social Media Quick Connect & Role Switcher */}
       <div className="flex items-center gap-3">
         {/* Live Social Media Links in Header */}
-        <div className="hidden xl:flex items-center gap-2 border-r border-neutral-800 pr-3">
+        <div className="hidden xl:flex items-center gap-2 border-r border-white/15 pr-3">
           {socials?.instagram && (
             <a
               href={socials.instagram}
               target="_blank"
               rel="noopener noreferrer"
               title="Instagram"
-              className="p-1.5 bg-neutral-900 hover:bg-[#00cbfe] hover:text-black rounded-lg text-neutral-300 transition-all border border-neutral-800"
+              className="p-1.5 glass-pill hover:bg-[#00cbfe] hover:text-black rounded-lg text-neutral-200 transition-all"
             >
               <Instagram size={14} />
-            </a>
-          )}
-          {socials?.youtube && (
-            <a
-              href={socials.youtube}
-              target="_blank"
-              rel="noopener noreferrer"
-              title="YouTube"
-              className="p-1.5 bg-neutral-900 hover:bg-red-600 hover:text-white rounded-lg text-neutral-300 transition-all border border-neutral-800"
-            >
-              <Youtube size={14} />
             </a>
           )}
           {socials?.whatsapp && (
@@ -126,7 +115,7 @@ export const Header: React.FC<HeaderProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               title="WhatsApp"
-              className="p-1.5 bg-neutral-900 hover:bg-emerald-600 hover:text-white rounded-lg text-neutral-300 transition-all border border-neutral-800"
+              className="p-1.5 glass-pill hover:bg-emerald-600 hover:text-white rounded-lg text-neutral-200 transition-all"
             >
               <MessageCircle size={14} />
             </a>
@@ -134,13 +123,13 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* View Switcher Pill */}
-        <div className="bg-neutral-900 border border-neutral-800 p-1 rounded-full flex items-center gap-1">
+        <div className="glass-pill p-1 rounded-full flex items-center gap-1">
           <button
             onClick={() => setActiveTab('client')}
             className={`px-3 py-1.5 rounded-full text-xs font-heading font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === 'client'
-                ? 'bg-[#00cbfe] text-black font-extrabold shadow-[0_0_12px_rgba(0,203,254,0.4)]'
-                : 'text-neutral-400 hover:text-white'
+                ? 'bg-[#00cbfe] text-black font-extrabold shadow-[0_0_16px_rgba(0,203,254,0.45)]'
+                : 'text-neutral-300 hover:text-white'
             }`}
           >
             <span>Website</span>
@@ -150,8 +139,8 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={() => setActiveTab('team')}
             className={`px-3 py-1.5 rounded-full text-xs font-sans font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === 'team'
-                ? 'bg-neutral-800 text-white font-bold border border-neutral-700 shadow-sm'
-                : 'text-neutral-400 hover:text-white'
+                ? 'bg-white/15 text-white font-bold border border-white/25 shadow-sm'
+                : 'text-neutral-300 hover:text-white'
             }`}
           >
             <Lock className="w-3 h-3" />
@@ -162,46 +151,46 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={() => setActiveTab('admin')}
             className={`px-3 py-1.5 rounded-full text-xs font-sans font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === 'admin'
-                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold shadow-[0_0_12px_rgba(59,130,246,0.3)]'
-                : 'text-neutral-400 hover:text-white'
+                ? 'bg-gradient-to-r from-[#00cbfe] to-sky-500 text-black font-bold shadow-[0_0_16px_rgba(0,203,254,0.35)]'
+                : 'text-neutral-300 hover:text-white'
             }`}
           >
             <ShieldCheck className="w-3 h-3" />
-            <span>Studio</span>
+            <span>Admin</span>
           </button>
         </div>
       </div>
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden fixed inset-x-0 top-[65px] bg-neutral-950/98 backdrop-blur-2xl border-b border-neutral-800 p-6 flex flex-col gap-4 shadow-2xl animate-in slide-in-from-top-2 z-50">
+        <div className="lg:hidden fixed inset-x-0 top-[68px] bg-black/90 backdrop-blur-2xl border-b border-white/15 p-6 flex flex-col gap-4 shadow-2xl animate-in slide-in-from-top-2 z-50">
           <button
             onClick={() => handleNavClick('why-us-section')}
-            className="flex items-center gap-3 text-left py-2 text-neutral-300 hover:text-[#00cbfe] font-heading font-semibold text-sm border-b border-neutral-800/50"
+            className="flex items-center gap-3 text-left py-2 text-neutral-200 hover:text-[#00cbfe] font-heading font-semibold text-sm border-b border-white/10"
           >
             About iCLICKS
           </button>
           <button
             onClick={() => handleNavClick('team-section')}
-            className="flex items-center gap-3 text-left py-2 text-neutral-300 hover:text-[#00cbfe] font-heading font-semibold text-sm border-b border-neutral-800/50"
+            className="flex items-center gap-3 text-left py-2 text-neutral-200 hover:text-[#00cbfe] font-heading font-semibold text-sm border-b border-white/10"
           >
             <Users className="w-4 h-4 text-[#00cbfe]" /> Our Crew
           </button>
           <button
             onClick={() => handleNavClick('reels-section')}
-            className="flex items-center gap-3 text-left py-2 text-neutral-300 hover:text-[#00cbfe] font-heading font-semibold text-sm border-b border-neutral-800/50"
+            className="flex items-center gap-3 text-left py-2 text-neutral-200 hover:text-[#00cbfe] font-heading font-semibold text-sm border-b border-white/10"
           >
             <Film className="w-4 h-4 text-[#00cbfe]" /> Films & Reels
           </button>
           <button
             onClick={() => handleNavClick('packages-section')}
-            className="flex items-center gap-3 text-left py-2 text-neutral-300 hover:text-[#00cbfe] font-heading font-semibold text-sm border-b border-neutral-800/50"
+            className="flex items-center gap-3 text-left py-2 text-neutral-200 hover:text-[#00cbfe] font-heading font-semibold text-sm border-b border-white/10"
           >
             <Calendar className="w-4 h-4 text-[#00cbfe]" /> Packages
           </button>
           <button
             onClick={() => handleNavClick('reviews-section')}
-            className="flex items-center gap-3 text-left py-2 text-neutral-300 hover:text-[#00cbfe] font-heading font-semibold text-sm border-b border-neutral-800/50"
+            className="flex items-center gap-3 text-left py-2 text-neutral-200 hover:text-[#00cbfe] font-heading font-semibold text-sm border-b border-white/10"
           >
             Reviews
           </button>
@@ -211,7 +200,7 @@ export const Header: React.FC<HeaderProps> = ({
                 setMobileMenuOpen(false);
                 onOpenTrackerModal();
               }}
-              className="flex items-center gap-3 text-left py-2 text-emerald-400 font-bold font-heading text-sm border-b border-neutral-800/50"
+              className="flex items-center gap-3 text-left py-2 text-emerald-400 font-bold font-heading text-sm border-b border-white/10"
             >
               <Clock className="w-4 h-4 text-emerald-400" /> Track Booking
             </button>
@@ -224,24 +213,19 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
 
           {/* Social Links inside Mobile Drawer */}
-          <div className="pt-4 border-t border-neutral-800 flex items-center justify-center gap-4">
+          <div className="pt-4 border-t border-white/10 flex items-center justify-center gap-4">
             {socials?.instagram && (
-              <a href={socials.instagram} target="_blank" rel="noopener noreferrer" className="p-2.5 bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-300 hover:text-[#00cbfe]">
+              <a href={socials.instagram} target="_blank" rel="noopener noreferrer" className="p-2.5 glass-pill rounded-xl text-neutral-200 hover:text-[#00cbfe]">
                 <Instagram size={18} />
               </a>
             )}
-            {socials?.youtube && (
-              <a href={socials.youtube} target="_blank" rel="noopener noreferrer" className="p-2.5 bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-300 hover:text-[#00cbfe]">
-                <Youtube size={18} />
-              </a>
-            )}
             {socials?.facebook && (
-              <a href={socials.facebook} target="_blank" rel="noopener noreferrer" className="p-2.5 bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-300 hover:text-[#00cbfe]">
+              <a href={socials.facebook} target="_blank" rel="noopener noreferrer" className="p-2.5 glass-pill rounded-xl text-neutral-200 hover:text-[#00cbfe]">
                 <Facebook size={18} />
               </a>
             )}
             {socials?.whatsapp && (
-              <a href={socials.whatsapp.startsWith('http') ? socials.whatsapp : `https://wa.me/${socials.whatsapp.replace(/[^0-9]/g, '')}`} target="_blank" rel="noopener noreferrer" className="p-2.5 bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-300 hover:text-[#00cbfe]">
+              <a href={socials.whatsapp.startsWith('http') ? socials.whatsapp : `https://wa.me/${socials.whatsapp.replace(/[^0-9]/g, '')}`} target="_blank" rel="noopener noreferrer" className="p-2.5 glass-pill rounded-xl text-neutral-200 hover:text-[#00cbfe]">
                 <MessageCircle size={18} />
               </a>
             )}
