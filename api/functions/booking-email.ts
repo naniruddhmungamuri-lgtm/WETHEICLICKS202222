@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import { readJsonBody, sendJson, type ServerlessReq, type ServerlessRes } from '../_supabaseHelper';
 
 const DEFAULT_ADMIN_EMAIL = 'naniruddhmungamuri@gmail.com';
+const BRAND_SENDER_EMAIL = 'iclicks@wetheiclicks.com';
 
 function sanitizeText(val: unknown, maxLen = 200): string {
   if (typeof val !== 'string') return '';
@@ -59,7 +60,7 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
   );
 
   const adminSubject = `[New Booking #${booking.id}] ${booking.fullName} — ${booking.eventType} (${booking.city})`;
-  const clientSubject = `Booking Confirmation [${booking.id}] — iCLICKS`;
+  const clientSubject = `Thanks for choosing wetheiclicks! [Booking #${booking.id}]`;
   const customRows = Object.entries(booking.customFieldsData)
     .filter(([, v]) => Boolean(v))
     .map(
@@ -89,13 +90,18 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
 
   const clientHtml = `
     <div style="font-family:Arial,sans-serif;background:#070b13;color:#f8fafc;padding:28px;border-radius:14px;max-width:620px;margin:0 auto;border:1px solid #1e293b;">
-      <p style="margin:0;color:#00cbfe;font-size:12px;letter-spacing:2px;text-transform:uppercase;font-weight:bold;">iCLICKS</p>
-      <h2 style="margin:8px 0 12px;color:#ffffff;font-size:22px;">We’ve Received Your Inquiry</h2>
+      <p style="margin:0;color:#00cbfe;font-size:12px;letter-spacing:2px;text-transform:uppercase;font-weight:bold;">wetheiclicks • iCLICKS</p>
+      <h2 style="margin:8px 0 12px;color:#ffffff;font-size:22px;">Thanks for Choosing wetheiclicks!</h2>
       <p style="color:#cbd5e1;font-size:14px;line-height:1.6;">
-        Hi ${escapeHtml(booking.fullName)}, thank you for reaching out to iCLICKS. Your booking inquiry (Reference <strong>#${escapeHtml(booking.id)}</strong>) for <strong>${escapeHtml(booking.eventType)}</strong> in <strong>${escapeHtml(booking.city)}</strong> on <strong>${escapeHtml(booking.eventDate)}</strong> has been logged.
+        Hi ${escapeHtml(booking.fullName)}, thanks for choosing <strong>wetheiclicks</strong>! Our customer support team will contact you shortly regarding your booking inquiry (Reference <strong>#${escapeHtml(booking.id)}</strong>).
       </p>
-      <p style="color:#cbd5e1;font-size:14px;line-height:1.6;">
-        Our coordinator will call you during your selected window (<strong>${escapeHtml(booking.preferredCallTime)}</strong>). Need quick assistance? Reply directly to <a href="mailto:${escapeHtml(DEFAULT_ADMIN_EMAIL)}" style="color:#00cbfe;">${escapeHtml(DEFAULT_ADMIN_EMAIL)}</a>.
+      <div style="background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:14px 16px;margin:16px 0;font-size:13px;color:#e2e8f0;line-height:1.6;">
+        <div><strong>Shoot:</strong> ${escapeHtml(booking.eventType)}</div>
+        <div><strong>City &amp; Date:</strong> ${escapeHtml(booking.city)} · ${escapeHtml(booking.eventDate)}</div>
+        <div><strong>Preferred Call Window:</strong> ${escapeHtml(booking.preferredCallTime)}</div>
+      </div>
+      <p style="color:#cbd5e1;font-size:13px;line-height:1.6;">
+        Need immediate help? Reply directly to this email or write to <a href="mailto:${BRAND_SENDER_EMAIL}" style="color:#00cbfe;">${BRAND_SENDER_EMAIL}</a>.
       </p>
     </div>
   `;
@@ -113,12 +119,12 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
     `Call Window: ${booking.preferredCallTime}`,
   ].join('\n');
 
-  const clientText = `Hi ${booking.fullName}, thank you for contacting iCLICKS! Your booking reference #${booking.id} (${booking.eventType} in ${booking.city} on ${booking.eventDate}) has been received. Our coordinator will reach out during ${booking.preferredCallTime}.`;
+  const clientText = `Hi ${booking.fullName}, thanks for choosing wetheiclicks! Our customer support will contact you shortly during your preferred call window (${booking.preferredCallTime}). Booking Reference #${booking.id} (${booking.eventType} in ${booking.city} on ${booking.eventDate}).`;
   const mailtoUrl = `mailto:${encodeURIComponent(DEFAULT_ADMIN_EMAIL)}?subject=${encodeURIComponent(adminSubject)}&body=${encodeURIComponent(adminText)}`;
   const timestamp = new Date().toISOString();
 
   if (process.env.RESEND_API_KEY) {
-    const fromAddress = process.env.RESEND_FROM_EMAIL || 'iCLICKS <onboarding@resend.dev>';
+    const fromAddress = process.env.RESEND_FROM_EMAIL || `iCLICKS <${BRAND_SENDER_EMAIL}>`;
     let adminSent = false;
     let clientSent = false;
 
@@ -151,7 +157,7 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
         body: JSON.stringify({
           from: fromAddress,
           to: [booking.email],
-          reply_to: DEFAULT_ADMIN_EMAIL,
+          reply_to: BRAND_SENDER_EMAIL,
           subject: clientSubject,
           html: clientHtml,
           text: clientText,
@@ -195,14 +201,15 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
             auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
           });
 
-      const fromAddr =
-        process.env.SMTP_FROM || (hasGmail ? gmailUser : process.env.SMTP_USER) || DEFAULT_ADMIN_EMAIL;
+      const adminFromAddr =
+        process.env.SMTP_FROM || (hasGmail ? gmailUser : process.env.SMTP_USER) || BRAND_SENDER_EMAIL;
+      const clientFromAddr = process.env.SMTP_FROM || BRAND_SENDER_EMAIL;
       let adminSent = false;
       let clientSent = false;
 
       try {
         await transporter.sendMail({
-          from: `iCLICKS Bookings <${fromAddr}>`,
+          from: `iCLICKS Bookings <${adminFromAddr}>`,
           to: adminRecipients.join(', '),
           replyTo: booking.email,
           subject: adminSubject,
@@ -214,9 +221,9 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
 
       try {
         await transporter.sendMail({
-          from: `iCLICKS <${fromAddr}>`,
+          from: `iCLICKS <${clientFromAddr}>`,
           to: booking.email,
-          replyTo: DEFAULT_ADMIN_EMAIL,
+          replyTo: BRAND_SENDER_EMAIL,
           subject: clientSubject,
           text: clientText,
           html: clientHtml,

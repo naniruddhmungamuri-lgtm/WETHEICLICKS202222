@@ -71,7 +71,7 @@ export async function triggerBookingConfirmationEmails(
   const targetAdminEmail = resolveOwnerEmail(adminEmail);
   const mailtoUrl = buildBookingMailtoUrl(booking);
   const adminSubject = `[New Booking #${booking.id}] ${booking.fullName} - ${booking.eventType} (${booking.city})`;
-  const clientSubject = `Booking Confirmation [${booking.id}] - iCLICKS`;
+  const clientSubject = `Thanks for choosing wetheiclicks! [Booking #${booking.id}]`;
 
   try {
     const response = await fetchWithTimeout(
@@ -97,6 +97,7 @@ export async function triggerBookingConfirmationEmails(
 
   // Zero-config fallback via FormSubmit.co AJAX endpoint (bounded timeout so UI never hangs)
   try {
+    const autoResponseGreeting = `Hi ${booking.fullName}, thanks for choosing wetheiclicks! Our customer support will contact you shortly during your preferred call window (${booking.preferredCallTime}). Booking Reference: #${booking.id} (${booking.eventType} in ${booking.city} on ${booking.eventDate}).`;
     const formSubmitRes = await fetchWithTimeout(
       `https://formsubmit.co/ajax/${encodeURIComponent(targetAdminEmail)}`,
       {
@@ -110,6 +111,8 @@ export async function triggerBookingConfirmationEmails(
           _replyto: booking.email,
           _template: 'table',
           _captcha: 'false',
+          _autoresponse: autoResponseGreeting,
+          email: booking.email,
           Booking_ID: booking.id,
           Client_Name: booking.fullName,
           Phone: booking.contactNumber,
@@ -136,11 +139,11 @@ export async function triggerBookingConfirmationEmails(
           provider: 'FormSubmit Direct',
           timestamp: new Date().toISOString(),
           mailtoUrl,
-          message: `Booking notification emailed to ${targetAdminEmail}.`,
+          message: `Booking notification emailed to ${targetAdminEmail} and greeting sent to ${booking.email}.`,
           clientEmailStatus: {
             to: booking.email,
             subject: clientSubject,
-            status: 'LINK_READY',
+            status: 'SENT',
           },
           adminEmailStatus: {
             to: targetAdminEmail,
