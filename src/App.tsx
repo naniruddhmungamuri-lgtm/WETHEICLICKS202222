@@ -260,7 +260,13 @@ export function App() {
   // Customer Booking Submission (Saves to Firestore + Dispatches Admin WhatsApp & Email Alerts)
   const handleBookingSubmit = async (
     bookingData: Partial<Booking>
-  ): Promise<{ success: boolean; booking?: Booking; whatsappAlert?: WhatsAppTriggerResult; emailResult?: EmailTriggerResult }> => {
+  ): Promise<{
+    success: boolean;
+    booking?: Booking;
+    whatsappAlert?: WhatsAppTriggerResult;
+    emailResult?: EmailTriggerResult;
+    pendingEmailPromise?: Promise<EmailTriggerResult | undefined>;
+  }> => {
     const bookingId = `BK-${Math.floor(1000 + Math.random() * 9000)}`;
     const newBooking: Booking = {
       id: bookingId,
@@ -282,7 +288,7 @@ export function App() {
       // 1. Store booking data in Firestore first
       await setFirestoreDoc('bookings', bookingId, newBooking);
 
-      // 2. Dispatch Admin WhatsApp Alert & Confirmation Emails in parallel (bounded so UI never hangs)
+      // 2. Dispatch Admin WhatsApp Alert & Confirmation Emails in parallel
       const fallbackWa = triggerAdminWhatsAppAlert(newBooking, socials?.whatsapp).catch(() => undefined);
       const emailPromise = triggerBookingConfirmationEmails(newBooking, ownerEmail).catch((e) => {
         console.error('Booking email trigger error:', e);
@@ -292,7 +298,7 @@ export function App() {
       const [whatsappAlert, emailResult] = await Promise.race([
         Promise.all([fallbackWa, emailPromise]),
         new Promise<[undefined, undefined]>((resolve) =>
-          window.setTimeout(() => resolve([undefined, undefined]), 4000)
+          window.setTimeout(() => resolve([undefined, undefined]), 2500)
         ),
       ]);
 
@@ -310,7 +316,13 @@ export function App() {
       );
       setBookings((prev) => [enrichedBooking, ...prev.filter((b) => b.id !== bookingId)]);
 
-      return { success: true, booking: enrichedBooking, whatsappAlert: resolvedWhatsApp, emailResult };
+      return {
+        success: true,
+        booking: enrichedBooking,
+        whatsappAlert: resolvedWhatsApp,
+        emailResult,
+        pendingEmailPromise: emailResult ? undefined : emailPromise,
+      };
     } catch (err) {
       console.error('Error saving booking to Firestore:', err);
       // Fallback via Express API (also stores booking & triggers WhatsApp + Email alert)

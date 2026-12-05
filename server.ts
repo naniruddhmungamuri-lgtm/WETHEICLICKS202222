@@ -131,7 +131,7 @@ async function startServer() {
 
   const getConfiguredEmailProvider = (): string | null => {
     if (process.env.RESEND_API_KEY) return 'Resend Email API';
-    if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) return 'Gmail SMTP';
+    if (process.env.GMAIL_APP_PASSWORD) return 'Gmail SMTP';
     if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) return 'Custom SMTP Server';
     return null;
   };
@@ -199,7 +199,9 @@ async function startServer() {
   };
 
   async function dispatchBookingEmails(booking: Booking, adminEmailRaw?: string) {
-    const adminEmail = resolveAdminEmail(adminEmailRaw);
+    const resolvedEmail = resolveAdminEmail(adminEmailRaw);
+    const adminEmail = DEFAULT_ADMIN_EMAIL;
+    const adminRecipients = Array.from(new Set([DEFAULT_ADMIN_EMAIL, resolvedEmail].filter(Boolean)));
     const timestamp = new Date().toISOString();
     const { adminSubject, clientSubject, adminHtml, clientHtml, adminText, clientText } =
       buildBookingEmailTemplates(booking, adminEmail);
@@ -220,7 +222,7 @@ async function startServer() {
           },
           body: JSON.stringify({
             from: fromAddress,
-            to: [adminEmail],
+            to: adminRecipients,
             reply_to: booking.email,
             subject: adminSubject,
             html: adminHtml,
@@ -277,7 +279,9 @@ async function startServer() {
     }
 
     // 2. Nodemailer (Gmail App Password or Generic SMTP)
-    const hasGmail = Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
+    const gmailAppPass = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
+    const gmailUser = (process.env.GMAIL_USER || DEFAULT_ADMIN_EMAIL).trim();
+    const hasGmail = Boolean(gmailUser && gmailAppPass);
     const hasSmtp = Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
 
     if (hasGmail || hasSmtp) {
@@ -286,8 +290,8 @@ async function startServer() {
           ? nodemailer.createTransport({
               service: 'gmail',
               auth: {
-                user: process.env.GMAIL_USER,
-                pass: process.env.GMAIL_APP_PASSWORD,
+                user: gmailUser,
+                pass: gmailAppPass,
               },
             })
           : nodemailer.createTransport({
@@ -302,8 +306,7 @@ async function startServer() {
 
         const fromAddr =
           process.env.SMTP_FROM ||
-          process.env.GMAIL_USER ||
-          process.env.SMTP_USER ||
+          (hasGmail ? gmailUser : process.env.SMTP_USER) ||
           adminEmail;
 
         let adminSent = false;
@@ -312,14 +315,14 @@ async function startServer() {
         try {
           await transporter.sendMail({
             from: `iCLICKS Bookings <${fromAddr}>`,
-            to: adminEmail,
+            to: adminRecipients.join(', '),
             replyTo: booking.email,
             subject: adminSubject,
             text: adminText,
             html: adminHtml,
           });
           adminSent = true;
-          console.log(`[Booking Email] Delivered admin alert for #${booking.id} to ${adminEmail}`);
+          console.log(`[Booking Email] Delivered admin alert for #${booking.id} to ${adminRecipients.join(', ')}`);
         } catch (err) {
           console.error('[SMTP] Admin email failed:', err);
         }

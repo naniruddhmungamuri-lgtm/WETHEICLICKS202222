@@ -24,17 +24,8 @@ export interface EmailTriggerResult {
 const DEFAULT_OWNER_EMAIL = 'naniruddhmungamuri@gmail.com';
 const PUBLIC_CONTACT_EMAIL = 'iclicks@wetheiclicks.com';
 
-export function resolveOwnerEmail(configuredEmail?: string): string {
-  const clean = (configuredEmail || '').trim().toLowerCase();
-  if (
-    !clean ||
-    clean.endsWith('@iclicks.studio') ||
-    clean === PUBLIC_CONTACT_EMAIL ||
-    !clean.includes('@')
-  ) {
-    return DEFAULT_OWNER_EMAIL;
-  }
-  return configuredEmail!.trim();
+export function resolveOwnerEmail(_configuredEmail?: string): string {
+  return DEFAULT_OWNER_EMAIL;
 }
 
 export function buildBookingMailtoUrl(booking: Booking): string {
@@ -130,12 +121,13 @@ export async function triggerBookingConfirmationEmails(
           Preferred_Call_Time: booking.preferredCallTime,
         }),
       },
-      3500
+      15000
     );
 
     if (formSubmitRes.ok) {
       const payload = await formSubmitRes.json().catch(() => null);
       const isOk = payload?.success === true || payload?.success === 'true';
+      const rawMsg = typeof payload?.message === 'string' ? payload.message : '';
       if (isOk) {
         return {
           success: true,
@@ -158,6 +150,28 @@ export async function triggerBookingConfirmationEmails(
           functionName: 'sendBookingConfirmationEmails',
         };
       }
+      if (/activat/i.test(rawMsg)) {
+        return {
+          success: true,
+          delivered: false,
+          mode: 'LINK_READY',
+          provider: 'FormSubmit Activation Pending',
+          timestamp: new Date().toISOString(),
+          mailtoUrl,
+          message: `Check ${targetAdminEmail} (including Spam) once to click FormSubmit's "Activate Form" link so future bookings arrive automatically.`,
+          clientEmailStatus: {
+            to: booking.email,
+            subject: clientSubject,
+            status: 'LINK_READY',
+          },
+          adminEmailStatus: {
+            to: targetAdminEmail,
+            subject: adminSubject,
+            status: 'LINK_READY',
+          },
+          functionName: 'sendBookingConfirmationEmails',
+        };
+      }
     }
   } catch (err) {
     console.warn('[Booking Email] FormSubmit fallback failed:', err);
@@ -170,7 +184,7 @@ export async function triggerBookingConfirmationEmails(
     provider: 'Email App Fallback',
     timestamp: new Date().toISOString(),
     mailtoUrl,
-    message: 'Configure SMTP / Gmail App Password or Resend API Key on the server for instant automatic emails.',
+    message: `Add GMAIL_APP_PASSWORD or RESEND_API_KEY in hosting Secrets for instant automated emails to ${targetAdminEmail}.`,
     clientEmailStatus: {
       to: booking.email,
       subject: clientSubject,

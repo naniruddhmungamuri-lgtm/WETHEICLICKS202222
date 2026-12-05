@@ -10,6 +10,7 @@ interface BookingFormProps {
     booking?: Booking;
     whatsappAlert?: WhatsAppTriggerResult;
     emailResult?: EmailTriggerResult;
+    pendingEmailPromise?: Promise<EmailTriggerResult | undefined>;
   }>;
   preselectedPackageName?: string;
   onOpenTrackerModal?: (bookingId?: string) => void;
@@ -81,6 +82,13 @@ export const BookingForm: React.FC<BookingFormProps> = ({
         setSubmittedBooking(res.booking);
         setWhatsappAlert(res.whatsappAlert || null);
         setEmailResult(res.emailResult || null);
+        if (!res.emailResult && res.pendingEmailPromise) {
+          res.pendingEmailPromise
+            .then((bgEmail) => {
+              if (bgEmail) setEmailResult(bgEmail);
+            })
+            .catch(() => {});
+        }
         window.requestAnimationFrame(() => {
           sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
@@ -193,7 +201,8 @@ export const BookingForm: React.FC<BookingFormProps> = ({
                       </>
                     ) : (
                       <>
-                        Reference <strong>#{submittedBooking.id}</strong> is saved in our calendar. Tap Send Email if you would also like to send a direct copy from your mail app.
+                        Reference <strong>#{submittedBooking.id}</strong> is saved in our calendar.
+                        {emailResult?.message ? ` ${emailResult.message}` : ' Tap Send Email if you would also like to send a direct copy from your mail app.'}
                       </>
                     )}
                   </span>
